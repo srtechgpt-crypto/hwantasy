@@ -1,8 +1,10 @@
 // 29차: 배경음악·효과음(WebAudio, assets/snd/*.ogg — 도구/소리만들기.py). 소리가 안 되는 기기에서도 게임은 그대로 간다.
 // 브라우저 규칙상 처음 누른 뒤에 켜진다. 화면이 가려지면 멈추고, 돌아오면 설정이 켜진 것만 다시 난다.
-const SFX = ['swing', 'hit', 'crit', 'hurt', 'die', 'coin', 'item', 'level', 'potion', 'arrow', 'magic', 'skill'];
-const VOL = { swing: 0.28, hit: 0.5, crit: 0.65, hurt: 0.5, die: 0.4, coin: 0.32, item: 0.4, level: 0.6, potion: 0.42, arrow: 0.4, magic: 0.36, skill: 0.55 };
+const SFX = ['swing', 'hit', 'crit', 'hurt', 'die', 'coin', 'item', 'level', 'potion', 'arrow', 'magic', 'skill', 'slam', 'roar'];
+const VOL = { swing: 0.28, hit: 0.5, crit: 0.65, hurt: 0.5, die: 0.4, coin: 0.32, item: 0.4, level: 0.6, potion: 0.42, arrow: 0.4, magic: 0.36, skill: 0.55, slam: 0.75, roar: 0.6 };
 const MUSIC_VOL = 0.3, GAP_MS = 45;
+// 30차: 지금 틀 곡. 보스 방 안에서 그 보스가 살아 있을 때만 보스 곡, 폐광 너머(성터·서리)는 아직 폐광 곡
+export const musicFor = (region, bossAlive) => (bossAlive ? 'boss' : ['town', 'field', 'forest'].includes(region) ? region : 'mine');
 
 export function createSound(prefs, { win = window, doc = document } = {}) {
   const AC = win.AudioContext || win.webkitAudioContext;

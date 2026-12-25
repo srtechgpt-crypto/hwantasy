@@ -27,8 +27,8 @@ import { fmtGold } from '../ui/format.js';
 import { createMinimap } from '../ui/minimap.js';
 import { loadPrefs, savePrefs } from '../ui/prefs.js';
 import { G, hud, josa } from '../state.js';
-import { preloadLook, buildLook, fadeTall, isFlower, hasImg, monPose, MON_ART, MON_ORIGIN, TENTS, LOOK_W } from './look.js'; // 29차 새 그림(보기만)
-import { createSound } from '../ui/sound.js';
+import { preloadLook, buildLook, fadeTall, cullProps, isFlower, hasImg, monPose, bossPose, MON_ART, BOSS_ART, MON_ORIGIN, TENTS, LOOK_END } from './look.js'; // 29·30차 새 그림(보기만)
+import { createSound, musicFor } from '../ui/sound.js';
 
 const SPEED = 70;            // 기사 이동 속도(px/초) — 2026-10-13 대표님 의견으로 56→70
 const MON_SPEED = 30;
@@ -231,10 +231,10 @@ export class WorldScene extends Phaser.Scene {
     const deco = map.createBlankLayer('deco', ts).setDepth(1);
     const over = map.createBlankLayer('over', ts).setDepth(1000);
     const world = this.wmap;
-    // 29차: 마을·들판(x < LOOK_W)은 새 그림. 새 그림이 대신한 칸만 예전 타일을 건너뛴다(못 만들면 look = null → 모두 예전 그림)
+    // 29·30차: 마을~폐광은 새 그림(지역마다). 새 그림이 대신한 칸만 예전 타일을 건너뛴다(못 만든 지역은 예전 그림)
     const look = this.look = buildLook(this, world);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const fresh = look && x < LOOK_W;
+      const fresh = look?.fresh(x);
       if (fresh && look.used.has(y * 1000 + x)) continue;
       const tint = TINTS[mapIdAt(x * TILE)];
       const g = fresh ? null : ground.putTileAt(world.ground[y][x], x, y);
@@ -587,17 +587,19 @@ export class WorldScene extends Phaser.Scene {
     if (!R || !def?.isBoss || !look || this.bosses[id]?.alive || !G.save) return;
     if (!bossReady(G.save.bosses[id], Date.now(), bal)) return;
     if (!this.bosses[id]) {
-      const sprite = this.add.sprite(0, 0, MON_KEYS[id], 0).setOrigin(0.5, look.origin).setScale(look.scale);
+      const art = hasImg(this, `mon_${id}`) ? BOSS_ART[id] ?? null : null; // 30차 새 보스 그림(없으면 예전 그림)
+      const sprite = art ? this.add.sprite(0, 0, `lk_mon_${id}`, 0).setOrigin(0.5, art.origin) : this.add.sprite(0, 0, MON_KEYS[id], 0).setOrigin(0.5, look.origin).setScale(look.scale);
       const bar = this.add.graphics().setDepth(900);
       const label = this.add.text(0, 0, def.name, { fontFamily: 'Batang, serif', fontSize: '8px', fontStyle: 'bold', color: look.label, stroke: '#14161f', strokeThickness: 3, resolution: 4 }).setOrigin(0.5).setDepth(901);
-      this.bosses[id] = { uid: id, id, def, look, room: R, zone: null, sprite, bar, label, hp: def.hp, alive: false, cd: 0, aggro: false, dir: 'down', hurtAt: -1e9, reach: BOSS_REACH, attacks: 0, away: 0 };
+      this.bosses[id] = { uid: id, id, def, look, room: R, zone: null, sprite, bar, label, hp: def.hp, alive: false, cd: 0, aggro: false, dir: 'down', hurtAt: -1e9, reach: BOSS_REACH, attacks: 0, away: 0, art, top: art?.top ?? 14, body: art ? 28 : 14, tint: art ? 0xffffff : look.tint, atkAt: -1e9, slamAt: -1e9 };
       this.monsters.push(this.bosses[id]);
     }
     const b = this.bosses[id];
     const cx = ((R.x0 + R.x1) / 2 + 2) * TILE, cy = ((R.y0 + R.y1) / 2) * TILE;
-    b.sprite.setPosition(cx, cy).setVisible(true).setAlpha(1).setTint(look.tint);
+    b.sprite.setPosition(cx, cy).setVisible(true).setAlpha(1).setTint(b.tint);
     b.label.setVisible(true);
-    b.sprite.play(`${id}_walk_down`);
+    b.atkAt = b.slamAt = b.hurtAt = -1e9;
+    if (b.art) b.sprite.setFrame(0).setFlipX(true); else b.sprite.play(`${id}_walk_down`);
     b.hp = b.def.hp; b.alive = true; b.aggro = false; b.cd = 0; b.attacks = 0; b.away = 0;
     if (Math.abs(this.knight.x - cx) < 40 * TILE) hud.log(`<b style="color:#ff9a7a">${look.wake}</b>`);
   }
@@ -611,7 +613,7 @@ export class WorldScene extends Phaser.Scene {
   // ---------- 매 프레임 ----------
   update(time, deltaMs) {
     if (!this.playing || !G.save) return;
-    this.snd.music(this.region === 'town' ? 'town' : 'field'); // 29차: 마을 음악 / 사냥터 음악(같은 곡이면 아무 일도 안 함)
+    this.snd.music(musicFor(this.region, !!this.bosses[inBossRoom(this.knight.x, this.knight.y)?.id]?.alive)); // 29·30차: 지역·보스 음악(같은 곡이면 아무 일도 안 함)
     const paused = G.pause.size > 0 || !!G.pending;
     if (paused) { this.hero.anims.pause(); return; }
     this.hero.anims.resume();
@@ -648,7 +650,11 @@ export class WorldScene extends Phaser.Scene {
     if (this.swinging && this.gt >= this.swingEnd) this.swinging = false;
     if (!this.swinging) this.hero.play(`${this.hk}_${walking ? 'run' : 'idle'}_${this.dir8}`, true);
     this.drawHero();
-    if (this.look && this.knight.x < (LOOK_W + 2) * TILE) fadeTall(this.look.tall, this.knight.x, this.knight.y);
+    if (this.look) { // 지도 끝에서는 화면이 기사보다 안쪽에 머무름 → 화면 가운데 기준
+      const c = this.cameras.main, w = c.width / 2, h = c.height / 2, b = c.useBounds;
+      cullProps(this.look, (b ? c.clampX(this.knight.x - w) : this.knight.x - w) + w, w / c.zoom, (b ? c.clampY(this.knight.y - h) : this.knight.y - h) + h, h / c.zoom);
+    }
+    if (this.look && this.knight.x < (LOOK_END + 2) * TILE) fadeTall(this.look.tall, this.knight.x, this.knight.y);
 
     this.updateMonsters(dt, now);
     if (G.pending) return;
@@ -1100,8 +1106,8 @@ export class WorldScene extends Phaser.Scene {
     m.hurtAt = this.gt;
     if (!m.def.isBoss) this.knockback(m); else this.flashWhite(m);
     // 9차: 치명타는 큰 빨간 글자
-    if (r.crit) this.fx.crit(m.sprite.x, m.sprite.y - (m.def.isBoss ? 16 : 0), r.dmg);
-    else this.floatText(m.sprite.x, m.sprite.y - (m.def.isBoss ? 30 : m.top), String(r.dmg), color);
+    if (r.crit) this.fx.crit(m.sprite.x, m.sprite.y - (m.def.isBoss ? m.body + 2 : 0), r.dmg);
+    else this.floatText(m.sprite.x, m.sprite.y - (m.def.isBoss ? m.body + 16 : m.top), String(r.dmg), color);
     if (m.hp <= 0) (m.def.isBoss ? this.killBoss(m) : this.killMonster(m));
     else this.addPoison(m, combat.poisonOf(r.dmg, st)); // 28차 다크엘프 독(살아남았을 때만)
     return r;
@@ -1123,7 +1129,7 @@ export class WorldScene extends Phaser.Scene {
         if (p.ticks <= 0) m.poison = null;
         if (d <= 0) continue;
         m.hp -= d; m.hurtAt = this.gt;
-        this.floatText(m.sprite.x, m.sprite.y - (m.def.isBoss ? 30 : m.top), String(d), '#7dff6a');
+        this.floatText(m.sprite.x, m.sprite.y - (m.def.isBoss ? m.body + 16 : m.top), String(d), '#7dff6a');
         if (m.hp <= 0) {
           m.poison = null;
           (m.def.isBoss ? this.killBoss(m) : this.killMonster(m));
@@ -1489,6 +1495,8 @@ export class WorldScene extends Phaser.Scene {
       mustSave: true,
       after: () => {
         for (let i = 0; i < 3; i++) this.time.delayedCall(i * 140, () => this.smoke(x + (Math.random() - 0.5) * 20, y - 8 - Math.random() * 12, 1));
+        this.snd.sfx('slam', 0.7);
+        if (b.art) this.dropCorpse(b); // 30차 쓰러지는 동작(저장 성공 뒤에만)
         this.cameras.main.shake(400, 0.006);
         this.floatText(x, y - 34, b.look.killed, '#ffd36a', 2200);
         const list = (arr) => arr.map((d) => `${nameOf(d.id)}${d.count > 1 ? ` ${d.count}개` : ''}`).join(', ');
@@ -1511,12 +1519,12 @@ export class WorldScene extends Phaser.Scene {
 
   // 29차: 쓰러지는 동작만 따로 보여 준다(보상·재생성은 위에서 이미 끝남). clearMonsters가 함께 치운다
   dropCorpse(m) {
-    const key = `lk_die_${m.id}`;
-    if (!this.anims.exists(key)) this.anims.create({ key, frames: this.anims.generateFrameNumbers(`lk_mon_${m.id}`, { start: 14, end: 21 }), frameRate: 16 });
-    const c = this.add.sprite(m.sprite.x, m.sprite.y, `lk_mon_${m.id}`, 14).setOrigin(0.5, MON_ORIGIN).setFlipX(m.sprite.flipX).setDepth(10 + (m.sprite.y - 2) / 1000);
+    const key = `lk_die_${m.id}`, [f0, f1] = m.art.die ?? [14, 21];
+    if (!this.anims.exists(key)) this.anims.create({ key, frames: this.anims.generateFrameNumbers(`lk_mon_${m.id}`, { start: f0, end: f1 }), frameRate: m.art.rate ?? 16 });
+    const c = this.add.sprite(m.sprite.x, m.sprite.y, `lk_mon_${m.id}`, f0).setOrigin(0.5, m.art.origin ?? MON_ORIGIN).setFlipX(m.sprite.flipX).setDepth(10 + (m.sprite.y - 2) / 1000);
     this.corpses.push(c);
     c.play(key);
-    this.tweens.add({ targets: c, alpha: 0, delay: 700, duration: 350, onComplete: () => { const i = this.corpses.indexOf(c); if (i >= 0) this.corpses.splice(i, 1); c.destroy(); } });
+    this.tweens.add({ targets: c, alpha: 0, delay: m.art.hold ?? 700, duration: 350, onComplete: () => { const i = this.corpses.indexOf(c); if (i >= 0) this.corpses.splice(i, 1); c.destroy(); } });
   }
 
   levelUpFx(level) {
@@ -2039,7 +2047,7 @@ export class WorldScene extends Phaser.Scene {
       let moving = false;
       if (m.def.isBoss) {
         // 보스: 기사가 그 보스의 방 안에 있을 때만 싸운다. 방 밖에 30초(게임 시계) 있으면 체력·공격 횟수 초기화
-        if (playerRoom?.id === m.id) { m.away = 0; m.aggro = true; }
+        if (playerRoom?.id === m.id) { if (!m.aggro) this.snd.sfx('roar'); m.away = 0; m.aggro = true; }
         else {
           m.aggro = false;
           m.away += dt * 1000;
@@ -2056,11 +2064,11 @@ export class WorldScene extends Phaser.Scene {
         else if (m.cd <= 0 && !(m.def.isBoss && this.slam?.b === m)) {
           m.cd = bal.combat.monsterAttackMs / 1000;
           m.dir = dirOf(dx, dy);
+          m.atkAt = now; // 29차 공격 동작(보기만) — 30차: 기사가 무적이어도 동작은 보임
           if (m.def.isBoss && ++m.attacks % bal.boss.slamEvery === 0) { this.startSlam(m); m.cd += bal.boss.slamWarnMs / 1000; }
           else if (now >= this.invulnUntil) {
             // 9차: 막기(켜져 있으면 막기 확률) · 아머+불굴 감소 · 반격(살아 있을 때만)
             const blockPct = now < this.blockUntil ? this.sk('block').blockPct : 0;
-            m.atkAt = now; // 29차 공격 동작(보기만)
             const r = combat.monsterAttack(m.def, st, G.save.player.level, this.rng, bal, { reduce: this.incomingReduce(now), blockPct });
             let died = false;
             if (r.evaded) this.floatText(this.knight.x, this.knight.y - 16, '회피', '#c8a2ff'); // 28차(⑤ #11): MISS보다 먼저
@@ -2089,11 +2097,11 @@ export class WorldScene extends Phaser.Scene {
       if (m.art) { // 29차: 오른쪽을 보는 그림 한 벌 → 좌우로 뒤집음
         const look = m.aggro ? dx : m.vx;
         if (Math.abs(look) > (m.aggro ? 2 : 0.05)) m.sprite.setFlipX(look < 0);
-        m.sprite.setFrame(monPose({ now, atkAt: m.atkAt, hurtAt: m.hurtAt, moving, seed: m.seed }));
+        m.sprite.setFrame(m.def.isBoss ? bossPose({ now, atkAt: m.atkAt, slamAt: m.slamAt, warn: bal.boss.slamWarnMs, moving }) : monPose({ now, atkAt: m.atkAt, hurtAt: m.hurtAt, moving, seed: m.seed }));
       } else if (moving) m.sprite.play(`${m.id}_walk_${m.dir}`, true);
       else { m.sprite.anims.stop(); m.sprite.setFrame(DIRS.indexOf(m.dir)); }
       m.sprite.setDepth(10 + m.sprite.y / 1000);
-      if (now - m.hurtAt >= 100) m.sprite.setTint(m.def.isBoss ? m.look.tint : slow < 1 ? 0x9ab8ff : 0xffffff);
+      if (now - m.hurtAt >= 100) m.sprite.setTint(m.def.isBoss ? m.tint : slow < 1 ? 0x9ab8ff : 0xffffff);
       else m.sprite.setTint(0xffaaaa);
       this.drawBar(m);
     }
@@ -2102,7 +2110,7 @@ export class WorldScene extends Phaser.Scene {
   drawBar(m) {
     m.bar.clear();
     if (m.def.isBoss) {
-      const w = 30, x = m.sprite.x - w / 2, y = m.sprite.y - 30;
+      const w = 30, x = m.sprite.x - w / 2, y = m.sprite.y - (m.art ? m.top + 6 : 30);
       m.label.setPosition(m.sprite.x, y - 6);
       m.bar.fillStyle(0x000000, 0.75).fillRect(x - 1, y - 1, w + 2, 4);
       m.bar.fillStyle(0xd8402f, 1).fillRect(x, y, w * Math.max(0, m.hp / m.def.hp), 2);
@@ -2120,7 +2128,8 @@ export class WorldScene extends Phaser.Scene {
     const x = this.knight.x, y = this.knight.y, r = bal.boss.slamRadiusTiles * TILE;
     const g = this.add.graphics().setDepth(8);
     this.slam = { b, x, y, r, at: this.gt + bal.boss.slamWarnMs, g };
-    this.floatText(b.sprite.x, b.sprite.y - 40, '쿠웅…!', '#ff9a7a', 900);
+    b.slamAt = this.gt; // 30차 주먹을 드는 동작
+    this.floatText(b.sprite.x, b.sprite.y - (b.art ? b.top + 24 : 40), '쿠웅…!', '#ff9a7a', 900);
   }
 
   updateSlam(now) {
@@ -2133,8 +2142,10 @@ export class WorldScene extends Phaser.Scene {
     s.g.lineStyle(1, 0xff7a5a, 0.6).strokeCircle(s.x, s.y, s.r);
     if (left > 0) return;
     this.cancelSlam();
+    this.snd.sfx('slam');
     this.cameras.main.shake(220, 0.008);
     this.smoke(s.x, s.y - 4, 1.2);
+    if (s.b.art) for (let i = 0; i < 7; i++) this.smoke(s.x + Math.cos(i * 0.9) * s.r * 0.72, s.y + Math.sin(i * 0.9) * s.r * 0.72, 0.8); // 30차 내려친 자리 전체로 먼지
     if (Math.hypot(this.knight.x - s.x, this.knight.y - s.y) > s.r) { this.floatText(this.knight.x, this.knight.y - 18, '피했다!', '#9fe08a'); return; }
     if (now < this.invulnUntil) return;
     const base = combat.monsterAttack(s.b.def, this.stats(), G.save.player.level, () => 0, bal, { reduce: this.incomingReduce(now), noEvade: true }).dmg; // 땅 울림은 막을 수 없음(28차: 회피도 없음 — 거리로만 피함)
@@ -2146,6 +2157,7 @@ export class WorldScene extends Phaser.Scene {
   // owner를 주면 그 보스의 울림만 취소(다른 보스의 초기화·처치가 진행 중인 울림을 지우지 않게)
   cancelSlam(owner) {
     if (!this.slam || (owner && this.slam.b !== owner)) return;
+    if (this.gt < this.slam.at) this.slam.b.slamAt = -1e9; // 판정 전에 끊겼을 때만 동작도 취소(판정 뒤에는 내려친 칸을 마저 보임)
     this.slam.g.destroy(); this.slam = null;
   }
 
@@ -2184,13 +2196,13 @@ export class WorldScene extends Phaser.Scene {
     this.lunge.x = 0; this.lunge.y = 0;
     this.tweens.add({ targets: this.lunge, x: (dx / d) * 3, y: (dy / d) * 2, duration: 70, yoyo: true, ease: 'Quad.easeOut' });
     // 베기 효과: 대상 위에 크게
-    const fx = this.add.sprite(m.sprite.x, m.sprite.y - (m.def.isBoss ? 14 : m.art ? m.top / 2 : 6), 'fx_slash').setDepth(950).setFlipX(this.facingLeft).setScale((m.def.isBoss ? 1.5 : 1) * (fxTint ? 1.5 : 1));
+    const fx = this.add.sprite(m.sprite.x, m.sprite.y - (m.def.isBoss ? m.body : m.art ? m.top / 2 : 6), 'fx_slash').setDepth(950).setFlipX(this.facingLeft).setScale((m.def.isBoss ? 1.5 : 1) * (fxTint ? 1.5 : 1));
     if (fxTint) fx.setTint(fxTint);
     fx.play('fx_slash'); fx.once('animationcomplete', () => fx.destroy());
   }
 
   shootArrow(m, tint) {
-    const x0 = this.knight.x, y0 = this.knight.y - 14, x1 = m.sprite.x, y1 = m.sprite.y - (m.def.isBoss ? 14 : 6);
+    const x0 = this.knight.x, y0 = this.knight.y - 14, x1 = m.sprite.x, y1 = m.sprite.y - (m.def.isBoss ? m.body : 6);
     const ang = Math.atan2(y1 - y0, x1 - x0), d = Math.hypot(x1 - x0, y1 - y0);
     const a = this.add.image(x0, y0, 'arrow').setDepth(950).setRotation(ang);
     if (tint) a.setTint(tint);
@@ -2199,7 +2211,7 @@ export class WorldScene extends Phaser.Scene {
 
   // 27차: 지팡이 마법 구슬 — 대상까지 날아가 작게 터진다(보기만, 피해는 strike가 정함)
   shootBolt(m, tint) {
-    const x0 = this.knight.x, y0 = this.knight.y - 16, x1 = m.sprite.x, y1 = m.sprite.y - (m.def.isBoss ? 14 : 6);
+    const x0 = this.knight.x, y0 = this.knight.y - 16, x1 = m.sprite.x, y1 = m.sprite.y - (m.def.isBoss ? m.body : 6);
     const d = Math.hypot(x1 - x0, y1 - y0);
     const b = this.add.image(x0, y0, 'bolt').setDepth(950).setBlendMode(Phaser.BlendModes.ADD);
     if (tint) b.setTint(tint);
@@ -2227,7 +2239,7 @@ export class WorldScene extends Phaser.Scene {
 
   flashWhite(m) {
     m.sprite.setTintFill(0xffffff);
-    this.time.delayedCall(70, () => { m.sprite.clearTint(); if (m.def.isBoss) m.sprite.setTint(m.look.tint); });
+    this.time.delayedCall(70, () => { m.sprite.clearTint(); if (m.def.isBoss) m.sprite.setTint(m.tint); });
   }
 
   returnBurst(x, y, arrive) {
