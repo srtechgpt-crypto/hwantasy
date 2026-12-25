@@ -591,7 +591,7 @@ export class WorldScene extends Phaser.Scene {
       const sprite = art ? this.add.sprite(0, 0, `lk_mon_${id}`, 0).setOrigin(0.5, art.origin) : this.add.sprite(0, 0, MON_KEYS[id], 0).setOrigin(0.5, look.origin).setScale(look.scale);
       const bar = this.add.graphics().setDepth(900);
       const label = this.add.text(0, 0, def.name, { fontFamily: 'Batang, serif', fontSize: '8px', fontStyle: 'bold', color: look.label, stroke: '#14161f', strokeThickness: 3, resolution: 4 }).setOrigin(0.5).setDepth(901);
-      this.bosses[id] = { uid: id, id, def, look, room: R, zone: null, sprite, bar, label, hp: def.hp, alive: false, cd: 0, aggro: false, dir: 'down', hurtAt: -1e9, reach: BOSS_REACH, attacks: 0, away: 0, art, top: art?.top ?? 14, body: art ? 28 : 14, tint: art ? 0xffffff : look.tint, atkAt: -1e9, slamAt: -1e9 };
+      this.bosses[id] = { uid: id, id, def, look, room: R, zone: null, sprite, bar, label, hp: def.hp, alive: false, cd: 0, aggro: false, dir: 'down', hurtAt: -1e9, reach: BOSS_REACH, attacks: 0, away: 0, art, top: art?.top ?? 14, body: art ? art.body ?? 28 : 14, tint: art ? 0xffffff : look.tint, atkAt: -1e9, slamAt: -1e9 };
       this.monsters.push(this.bosses[id]);
     }
     const b = this.bosses[id];
