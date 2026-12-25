@@ -27,6 +27,8 @@ import { fmtGold } from '../ui/format.js';
 import { createMinimap } from '../ui/minimap.js';
 import { loadPrefs, savePrefs } from '../ui/prefs.js';
 import { G, hud, josa } from '../state.js';
+import { preloadLook, buildLook, fadeTall, isFlower, hasImg, monPose, MON_ART, MON_ORIGIN, TENTS, LOOK_W } from './look.js'; // 29차 새 그림(보기만)
+import { createSound } from '../ui/sound.js';
 
 const SPEED = 70;            // 기사 이동 속도(px/초) — 2026-10-13 대표님 의견으로 56→70
 const MON_SPEED = 30;
@@ -105,6 +107,7 @@ export class WorldScene extends Phaser.Scene {
     this.load.spritesheet('hero_elf', 'assets/hero_elf.png', { frameWidth: LOOKS.elf.frame, frameHeight: LOOKS.elf.frame });
     this.load.spritesheet('hero_wizard', 'assets/hero_wizard.png', { frameWidth: LOOKS.wizard.frame, frameHeight: LOOKS.wizard.frame });
     this.load.spritesheet('hero_darkelf', 'assets/hero_darkelf.png', { frameWidth: LOOKS.darkelf.frame, frameHeight: LOOKS.darkelf.frame });
+    preloadLook(this); // 29차
     this.load.image('sword', 'assets/sword.png');
     this.load.image('coin', 'assets/coin.png');
     this.load.image('ult_sword', 'assets/ult_sword.png'); // 9차 성검 강림(PixelLab)
@@ -129,6 +132,7 @@ export class WorldScene extends Phaser.Scene {
     this.knight = { x: this.wmap.spawn.x, y: this.wmap.spawn.y };
     // 발끝이 그림 칸의 HERO_FEET 줄에 있다
     this.hero = this.add.sprite(this.knight.x, this.knight.y, 'hero', 0).setOrigin(0.5, HERO_FEET / HERO_FRAME).setDepth(10);
+    this.heroShadow = hasImg(this, 'shadow') ? this.add.image(this.knight.x, this.knight.y, 'lk_shadow').setDepth(9.9) : null; // 29차
     this.dir8 = 'down';
     this.hk = 'hero'; // 26차: 지금 직업 그림의 동작 이름 앞부분(enterGame에서 직업으로 바꿈)
     this.hero.play('hero_idle_down');
@@ -151,6 +155,7 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.cameraTarget, true, 1, 1);
     this.smoothCamera();
     this.prefs = loadPrefs();
+    this.snd = createSound(this.prefs); // 29차 소리
     this.fitZoom();
     this.scale.on('resize', () => { this.fitZoom(); this.joy?.reset(); });
 
@@ -226,11 +231,15 @@ export class WorldScene extends Phaser.Scene {
     const deco = map.createBlankLayer('deco', ts).setDepth(1);
     const over = map.createBlankLayer('over', ts).setDepth(1000);
     const world = this.wmap;
+    // 29차: 마을·들판(x < LOOK_W)은 새 그림. 새 그림이 대신한 칸만 예전 타일을 건너뛴다(못 만들면 look = null → 모두 예전 그림)
+    const look = this.look = buildLook(this, world);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const fresh = look && x < LOOK_W;
+      if (fresh && look.used.has(y * 1000 + x)) continue;
       const tint = TINTS[mapIdAt(x * TILE)];
-      const g = ground.putTileAt(world.ground[y][x], x, y);
-      if (tint) g.tint = tint.ground;
-      if (world.deco[y][x] >= 0) { const d = deco.putTileAt(world.deco[y][x], x, y); if (tint) d.tint = tint.deco; }
+      const g = fresh ? null : ground.putTileAt(world.ground[y][x], x, y);
+      if (tint && g) g.tint = tint.ground;
+      if (world.deco[y][x] >= 0 && !(fresh && isFlower(world.deco[y][x]))) { const d = deco.putTileAt(world.deco[y][x], x, y); if (tint) d.tint = tint.deco; }
       if (world.over[y][x] >= 0) { const o = over.putTileAt(world.over[y][x], x, y); if (tint) o.tint = tint.deco; }
     }
     for (const l of world.labels) {
@@ -285,10 +294,16 @@ export class WorldScene extends Phaser.Scene {
   makeNpcs() {
     this.npcs = NPCS.map((n) => {
       const x = n.x * TILE + 8, y = n.y * TILE + 12;
-      const sprite = this.add.sprite(x, y, `npc_${n.id}`, 0).setOrigin(0.5, 0.75).setDepth(10 + y / 1000);
-      this.tweens.add({ targets: sprite, y: y - 1, duration: 900 + Math.random() * 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-      this.add.text(x, y - 15, n.name, { fontFamily: 'system-ui, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#9fd8ff', stroke: '#0b0d14', strokeThickness: 3, resolution: 4 })
-        .setOrigin(0.5).setDepth(6);
+      const art = hasImg(this, `npc_${n.id}`); // 29차: 새 상인 그림(32×36, 숨쉬기 2칸) + 뒤에 천막(막지 않는 장식)
+      const sprite = (art ? this.add.sprite(x, y, `lk_npc_${n.id}`, 0).setOrigin(0.5, 31 / 36) : this.add.sprite(x, y, `npc_${n.id}`, 0).setOrigin(0.5, 0.75)).setDepth(10 + y / 1000);
+      if (art) {
+        this.anims.create({ key: `lk_npc_${n.id}`, frames: this.anims.generateFrameNumbers(`lk_npc_${n.id}`), frameRate: 1.8, repeat: -1 });
+        sprite.play({ key: `lk_npc_${n.id}`, startFrame: n.x % 2 });
+      }
+      if (this.look && hasImg(this, TENTS[n.id])) this.look.tall.push(this.add.image(x, y - 3, `lk_${TENTS[n.id]}`).setOrigin(0.5, 1).setDepth(10 + (y - 4) / 1000));
+      if (!art) this.tweens.add({ targets: sprite, y: y - 1, duration: 900 + Math.random() * 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.add.text(x, y - (art ? 35 : 15), n.name, { fontFamily: 'system-ui, sans-serif', fontSize: '7px', fontStyle: 'bold', color: '#9fd8ff', stroke: '#0b0d14', strokeThickness: 3, resolution: 4 })
+        .setOrigin(0.5).setDepth(art ? 890 : 6);
       return { ...n, px: x, py: y, sprite };
     });
   }
@@ -339,6 +354,7 @@ export class WorldScene extends Phaser.Scene {
     for (const [id, v] of [['zoomFar', -1], ['zoomMid', 0], ['zoomNear', 1]]) document.getElementById(id)?.classList.toggle('on', this.prefs.zoom === v);
     for (const [id, v] of [['calmOff', false], ['calmOn', true]]) document.getElementById(id)?.classList.toggle('on', !!this.prefs.calm === v);
     for (const [id, v] of [['cycleOff', false], ['cycleOn', true]]) document.getElementById(id)?.classList.toggle('on', !!this.prefs.cycle === v);
+    for (const k of ['music', 'sfx']) for (const [e, v] of [['Off', false], ['On', true]]) document.getElementById(k + e)?.classList.toggle('on', this.prefs[k] === v);
   }
 
   // 화면 끊김 방지: Phaser의 roundPixels는 카메라 위치를 그림 1칸(=화면 3픽셀) 단위로 내려서
@@ -419,7 +435,7 @@ export class WorldScene extends Phaser.Scene {
     this.hero.play(`${this.hk}_idle_${this.dir8}`, true);
   }
 
-  leaveGame() { this.playing = false; this.setAuto(false); this.releaseInput(); this.cancelCasting(this.casting, false); this.castGen++; }
+  leaveGame() { this.playing = false; this.snd.music(null); this.setAuto(false); this.releaseInput(); this.cancelCasting(this.casting, false); this.castGen++; }
 
   // 창이 열릴 때: 조이스틱과 눌린 공격 버튼을 놓는다
   releaseInput() { this.joy?.reset(); this.attackHeld = false; this.queuedSkill = null; }
@@ -491,6 +507,9 @@ export class WorldScene extends Phaser.Scene {
     for (const [id, v] of [['calmOff', false], ['calmOn', true]]) {
       document.getElementById(id)?.addEventListener('click', () => { this.prefs.calm = v; savePrefs(this.prefs); this.refreshZoomButtons(); });
     }
+    for (const k of ['music', 'sfx']) for (const [e, v] of [['Off', false], ['On', true]]) { // 29차
+      document.getElementById(k + e)?.addEventListener('click', () => { this.prefs[k] = v; savePrefs(this.prefs); this.refreshZoomButtons(); this.snd.changed(); if (v) this.snd.sfx('coin'); });
+    }
     on('btnAuto', () => {
       if (G.auto) { this.setAuto(false); this.cancelCycle(); return; } // 16차 ⑦ #1: 손으로 끄면 순환도
       if (mapIdAt(this.knight.x) === 'town') { hud.toast('자동 사냥은 사냥터에서 켜 주세요'); return; }
@@ -525,6 +544,8 @@ export class WorldScene extends Phaser.Scene {
     for (const g of this.groundItems) { this.tweens.killTweensOf(g.sprite); g.sprite.destroy(); if (g.mark) { this.tweens.killTweensOf(g.mark); g.mark.destroy(); } }
     this.groundItems = [];
     this.autoItem = null;
+    for (const c of this.corpses ?? []) { this.tweens.killTweensOf(c); c.destroy(); } // 29차 쓰러지는 그림
+    this.corpses = [];
   }
 
   spawnAll() {
@@ -537,9 +558,10 @@ export class WorldScene extends Phaser.Scene {
 
   makeMonster(id, zone) {
     const def = monDef(id);
-    const sprite = this.add.sprite(0, 0, MON_KEYS[id], 0).setOrigin(0.5, 0.75);
+    const art = hasImg(this, `mon_${id}`) ? MON_ART[id] : null; // 29차 새 그림(없으면 예전 그림)
+    const sprite = this.add.sprite(0, 0, art ? `lk_mon_${id}` : MON_KEYS[id], 0).setOrigin(0.5, art ? MON_ORIGIN : 0.75);
     const bar = this.add.graphics().setDepth(900);
-    const m = { uid: `${id}_${this.monsters.length}`, id, def, zone, sprite, bar, hp: def.hp, alive: false, respawnAt: 0, cd: 0, wander: 0, vx: 0, vy: 0, aggro: false, dir: 'down', hurtAt: -1e9, reach: 0 };
+    const m = { uid: `${id}_${this.monsters.length}`, id, def, zone, sprite, bar, hp: def.hp, alive: false, respawnAt: 0, cd: 0, wander: 0, vx: 0, vy: 0, aggro: false, dir: 'down', hurtAt: -1e9, reach: 0, art, seed: (this.monsters.length * 137) % 960, atkAt: -1e9, top: art?.top ?? 14 };
     this.monsters.push(m);
     return m;
   }
@@ -552,7 +574,8 @@ export class WorldScene extends Phaser.Scene {
       if (Math.hypot(x - this.knight.x, y - this.knight.y) < (initial ? 5 : 6) * TILE) continue;
       m.sprite.setPosition(x, y).setVisible(true).setAlpha(1);
       m.hp = m.def.hp; m.alive = true; m.aggro = false; m.cd = 0; m.asleep = false; m.poison = null;
-      m.sprite.play(`${m.id}_walk_down`);
+      m.atkAt = -1e9;
+      if (m.art) { m.hurtAt = -1e9; m.sprite.setFrame(0); } else m.sprite.play(`${m.id}_walk_down`);
       return;
     }
     m.respawnAt = this.gt + 2000; // 자리 못 찾으면 잠시 뒤 다시
@@ -588,6 +611,7 @@ export class WorldScene extends Phaser.Scene {
   // ---------- 매 프레임 ----------
   update(time, deltaMs) {
     if (!this.playing || !G.save) return;
+    this.snd.music(this.region === 'town' ? 'town' : 'field'); // 29차: 마을 음악 / 사냥터 음악(같은 곡이면 아무 일도 안 함)
     const paused = G.pause.size > 0 || !!G.pending;
     if (paused) { this.hero.anims.pause(); return; }
     this.hero.anims.resume();
@@ -624,6 +648,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.swinging && this.gt >= this.swingEnd) this.swinging = false;
     if (!this.swinging) this.hero.play(`${this.hk}_${walking ? 'run' : 'idle'}_${this.dir8}`, true);
     this.drawHero();
+    if (this.look && this.knight.x < (LOOK_W + 2) * TILE) fadeTall(this.look.tall, this.knight.x, this.knight.y);
 
     this.updateMonsters(dt, now);
     if (G.pending) return;
@@ -1067,7 +1092,8 @@ export class WorldScene extends Phaser.Scene {
     const st = fixed?.stats ?? this.stats();
     const r = combat.playerAttack(st, m.def, fixed?.level ?? G.save.player.level, this.rng, bal, { mult });
     m.aggro = true;
-    if (!r.hit) { this.floatText(m.sprite.x, m.sprite.y - 14, 'MISS', '#c9c2b0'); return r; }
+    if (!r.hit) { this.floatText(m.sprite.x, m.sprite.y - (m.top ?? 14), 'MISS', '#c9c2b0'); return r; }
+    this.snd.sfx(r.crit ? 'crit' : 'hit');
     const dealt = Math.min(r.dmg, Math.max(0, m.hp)); // ⑤ #7: 흡혈은 실제로 깎은 체력만큼
     m.hp -= r.dmg;
     if (st.stealPct > 0) this.lifeSteal(Math.floor((dealt * st.stealPct) / 100));
@@ -1075,7 +1101,7 @@ export class WorldScene extends Phaser.Scene {
     if (!m.def.isBoss) this.knockback(m); else this.flashWhite(m);
     // 9차: 치명타는 큰 빨간 글자
     if (r.crit) this.fx.crit(m.sprite.x, m.sprite.y - (m.def.isBoss ? 16 : 0), r.dmg);
-    else this.floatText(m.sprite.x, m.sprite.y - (m.def.isBoss ? 30 : 14), String(r.dmg), color);
+    else this.floatText(m.sprite.x, m.sprite.y - (m.def.isBoss ? 30 : m.top), String(r.dmg), color);
     if (m.hp <= 0) (m.def.isBoss ? this.killBoss(m) : this.killMonster(m));
     else this.addPoison(m, combat.poisonOf(r.dmg, st)); // 28차 다크엘프 독(살아남았을 때만)
     return r;
@@ -1097,7 +1123,7 @@ export class WorldScene extends Phaser.Scene {
         if (p.ticks <= 0) m.poison = null;
         if (d <= 0) continue;
         m.hp -= d; m.hurtAt = this.gt;
-        this.floatText(m.sprite.x, m.sprite.y - (m.def.isBoss ? 30 : 14), String(d), '#7dff6a');
+        this.floatText(m.sprite.x, m.sprite.y - (m.def.isBoss ? 30 : m.top), String(d), '#7dff6a');
         if (m.hp <= 0) {
           m.poison = null;
           (m.def.isBoss ? this.killBoss(m) : this.killMonster(m));
@@ -1193,6 +1219,7 @@ export class WorldScene extends Phaser.Scene {
     if (!list.length) { if (manual) hud.toast('가까운 몬스터가 없습니다'); return false; }
     this.spendAttack(def);
     this.swingAt(list[0]);
+    this.snd.sfx('skill');
     this.fx.whirl(this.knight.x, this.knight.y, r);
     this.fx.title(this.knight.x, this.knight.y - 28, def.name, '#9ff0ff');
     const fixed = { stats: this.stats(), level: G.save.player.level };
@@ -1217,6 +1244,7 @@ export class WorldScene extends Phaser.Scene {
     if (!list.length) { if (manual) hud.toast('앞쪽에 몬스터가 없습니다'); return false; }
     this.spendAttack(def);
     this.swingAt(list[0], 0xc08040);
+    this.snd.sfx('skill', 0.8);
     this.fx.quake(this.knight.x, this.knight.y, angle, r, def.arcDeg);
     this.fx.title(this.knight.x, this.knight.y - 28, def.name, '#ffc080');
     const fixed = { stats: this.stats(), level: G.save.player.level };
@@ -1278,6 +1306,7 @@ export class WorldScene extends Phaser.Scene {
     this.skillAt.ult = this.gt + def.cooldownMs;
     this.attackCd = def.castMs / 1000 + this.stats().attackMs / 1000;
     this.casting = { id: 'ult', at: this.gt + def.castMs, gen: this.castGen, map: mapIdAt(x), stats: this.stats(), level: G.save.player.level, manual, target: target?.uid ?? null, def };
+    this.snd.sfx('skill', 0.65);
     this.casting.sword = this.fx.ultCast(x, y, def.castMs);
     this.hero.setTint(0xffe9a0);
     this.fx.title(x, y - 32, def.name, '#ffe070', 10, 900);
@@ -1410,7 +1439,8 @@ export class WorldScene extends Phaser.Scene {
     m.respawnAt = this.gt + RESPAWN_MS;
     m.sprite.setVisible(false); m.bar.clear();
     m.stunText?.destroy(); m.stunText = null; m.stunUntil = 0;
-    this.smoke(m.sprite.x, m.sprite.y - 4, 0.6);
+    this.snd.sfx('die');
+    if (m.art) this.dropCorpse(m); else this.smoke(m.sprite.x, m.sprite.y - 4, 0.6);
 
     const s = G.save;
     const rw = rewards.rollRewards(m.id, s.player.level, ratesOf(s), this.rng, bal);
@@ -1479,7 +1509,18 @@ export class WorldScene extends Phaser.Scene {
     if (!done && !G.pending) { b.alive = true; b.hp = 1; b.sprite.setVisible(true); b.label.setVisible(true); }
   }
 
+  // 29차: 쓰러지는 동작만 따로 보여 준다(보상·재생성은 위에서 이미 끝남). clearMonsters가 함께 치운다
+  dropCorpse(m) {
+    const key = `lk_die_${m.id}`;
+    if (!this.anims.exists(key)) this.anims.create({ key, frames: this.anims.generateFrameNumbers(`lk_mon_${m.id}`, { start: 14, end: 21 }), frameRate: 16 });
+    const c = this.add.sprite(m.sprite.x, m.sprite.y, `lk_mon_${m.id}`, 14).setOrigin(0.5, MON_ORIGIN).setFlipX(m.sprite.flipX).setDepth(10 + (m.sprite.y - 2) / 1000);
+    this.corpses.push(c);
+    c.play(key);
+    this.tweens.add({ targets: c, alpha: 0, delay: 700, duration: 350, onComplete: () => { const i = this.corpses.indexOf(c); if (i >= 0) this.corpses.splice(i, 1); c.destroy(); } });
+  }
+
   levelUpFx(level) {
+    this.snd.sfx('level');
     G.save.player.hp = this.stats().maxHp;
     this.syncHotbar(); // 9차: 새 스킬을 단축 칸에(이어지는 levelup 저장에 함께 들어감)
     const fx = this.add.sprite(this.knight.x, this.knight.y - 6, 'fx_levelup').setDepth(960);
@@ -1614,6 +1655,7 @@ export class WorldScene extends Phaser.Scene {
     }
     G.commit(cand, 'pickup', {
       after: () => {
+        this.snd.sfx(took.some(({ g }) => g.kind !== 'gold') ? 'item' : 'coin');
         for (const { g, n } of took) {
           g.count -= n;
           if (g.kind === 'gold') this.rec.gold += n; else this.rec.items += n; // 12차: 실제로 주운 것만(⑤ #23)
@@ -1643,6 +1685,7 @@ export class WorldScene extends Phaser.Scene {
     const res = inv.usePotion(s, bal, id);
     if (!res.ok) { if (manual) hud.toast(res.reason); return false; }
     G.save = res.save;
+    this.snd.sfx('potion');
     const healed = res.healed ?? 0;
     const pd = bal.consumables.find((c) => c.id === res.id);
     this.potionCd = pd.cooldownMs / 1000; this.potionCdTotal = pd.cooldownMs;
@@ -1717,6 +1760,7 @@ export class WorldScene extends Phaser.Scene {
   hurtPlayer(dmg, color = '#ff6b5e') {
     const p = G.save.player;
     p.hp -= dmg;
+    this.snd.sfx('hurt');
     this.hero.setTint(0xff7766);
     this.time.delayedCall(120, () => this.restoreTint());
     this.floatText(this.knight.x, this.knight.y - 16, String(dmg), color);
@@ -1985,7 +2029,7 @@ export class WorldScene extends Phaser.Scene {
       if (m.stunText) {
         if (now >= (m.stunUntil ?? 0)) { m.stunText.destroy(); m.stunText = null; }
         else {
-          m.stunText.setPosition(m.sprite.x, m.sprite.y - 20);
+          m.stunText.setPosition(m.sprite.x, m.sprite.y - (m.art ? m.top + 6 : 20));
           m.sprite.anims.stop(); m.sprite.setTint(0x9a9aa8);
           this.drawBar(m);
           continue;
@@ -2016,6 +2060,7 @@ export class WorldScene extends Phaser.Scene {
           else if (now >= this.invulnUntil) {
             // 9차: 막기(켜져 있으면 막기 확률) · 아머+불굴 감소 · 반격(살아 있을 때만)
             const blockPct = now < this.blockUntil ? this.sk('block').blockPct : 0;
+            m.atkAt = now; // 29차 공격 동작(보기만)
             const r = combat.monsterAttack(m.def, st, G.save.player.level, this.rng, bal, { reduce: this.incomingReduce(now), blockPct });
             let died = false;
             if (r.evaded) this.floatText(this.knight.x, this.knight.y - 16, '회피', '#c8a2ff'); // 28차(⑤ #11): MISS보다 먼저
@@ -2041,7 +2086,11 @@ export class WorldScene extends Phaser.Scene {
           m.dir = dirOf(m.vx, m.vy);
         }
       }
-      if (moving) m.sprite.play(`${m.id}_walk_${m.dir}`, true);
+      if (m.art) { // 29차: 오른쪽을 보는 그림 한 벌 → 좌우로 뒤집음
+        const look = m.aggro ? dx : m.vx;
+        if (Math.abs(look) > (m.aggro ? 2 : 0.05)) m.sprite.setFlipX(look < 0);
+        m.sprite.setFrame(monPose({ now, atkAt: m.atkAt, hurtAt: m.hurtAt, moving, seed: m.seed }));
+      } else if (moving) m.sprite.play(`${m.id}_walk_${m.dir}`, true);
       else { m.sprite.anims.stop(); m.sprite.setFrame(DIRS.indexOf(m.dir)); }
       m.sprite.setDepth(10 + m.sprite.y / 1000);
       if (now - m.hurtAt >= 100) m.sprite.setTint(m.def.isBoss ? m.look.tint : slow < 1 ? 0x9ab8ff : 0xffffff);
@@ -2060,8 +2109,9 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     if (m.hp < m.def.hp) {
-      m.bar.fillStyle(0x000000, 0.7).fillRect(m.sprite.x - 7, m.sprite.y - 15, 14, 2);
-      m.bar.fillStyle(0xc8423a, 1).fillRect(m.sprite.x - 7, m.sprite.y - 15, 14 * Math.max(0, m.hp / m.def.hp), 2);
+      const y = m.sprite.y - (m.art ? m.top + 2 : 15);
+      m.bar.fillStyle(0x000000, 0.7).fillRect(m.sprite.x - 7, y, 14, 2);
+      m.bar.fillStyle(0xc8423a, 1).fillRect(m.sprite.x - 7, y, 14 * Math.max(0, m.hp / m.def.hp), 2);
     }
   }
 
@@ -2106,6 +2156,7 @@ export class WorldScene extends Phaser.Scene {
     else if (this.face === 'right') this.facingLeft = false;
     const x = this.snap(k.x + this.lunge.x), y = this.snap(k.y + 2 + this.lunge.y);
     this.hero.setPosition(x, y).setDepth(10 + k.y / 1000);
+    this.heroShadow?.setPosition(x, y - 1);
     if (this.morphLabel?.visible) { this.morphLabel.setPosition(x, y - 34); this.morphRing.setPosition(x, y); }
     if (this.titleLabel?.visible) this.titleLabel.setPosition(x, y - (this.morphLabel?.visible ? 42 : 34));
     this.cameraTarget.setPosition(this.snap(k.x), this.snap(k.y - 8));
@@ -2125,6 +2176,7 @@ export class WorldScene extends Phaser.Scene {
     this.hero.once('animationcomplete', this.onSwingDone, this);
     // 26차: 활이면 화살이 대상까지 날아간다(보기만 — 피해는 쏘는 순간 strike가 정함)
     const ranged = this.rangedOn();
+    this.snd.sfx(ranged?.type === 'staff' ? 'magic' : ranged ? 'arrow' : 'swing');
     if (ranged?.type === 'staff') { this.shootBolt(m, fxTint); return; } // 27차 마법 구슬
     if (ranged) { this.shootArrow(m, fxTint); return; }
     // 몸: 대상 쪽으로 반 발짝 내딛었다 돌아옴
@@ -2132,7 +2184,7 @@ export class WorldScene extends Phaser.Scene {
     this.lunge.x = 0; this.lunge.y = 0;
     this.tweens.add({ targets: this.lunge, x: (dx / d) * 3, y: (dy / d) * 2, duration: 70, yoyo: true, ease: 'Quad.easeOut' });
     // 베기 효과: 대상 위에 크게
-    const fx = this.add.sprite(m.sprite.x, m.sprite.y - (m.def.isBoss ? 14 : 6), 'fx_slash').setDepth(950).setFlipX(this.facingLeft).setScale((m.def.isBoss ? 1.5 : 1) * (fxTint ? 1.5 : 1));
+    const fx = this.add.sprite(m.sprite.x, m.sprite.y - (m.def.isBoss ? 14 : m.art ? m.top / 2 : 6), 'fx_slash').setDepth(950).setFlipX(this.facingLeft).setScale((m.def.isBoss ? 1.5 : 1) * (fxTint ? 1.5 : 1));
     if (fxTint) fx.setTint(fxTint);
     fx.play('fx_slash'); fx.once('animationcomplete', () => fx.destroy());
   }

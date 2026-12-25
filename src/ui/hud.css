@@ -80,7 +80,7 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 #btnPotion { grid-column: 2; grid-row: 3; }
 #btnAuto { grid-column: 2; grid-row: 2; }
 /* 9차 단축 칸: 공격 버튼 위 한 줄(쪽 버튼 + 6칸). 칸 = 스킬(둥근 금테)·물약/귀환(네모 은테) */
-.hotbar { grid-column: 1 / span 3; grid-row: 1; display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.hotbar { grid-column: 1 / span 3; grid-row: 1; display: flex; gap: 6px; justify-content: flex-end; align-items: center; width: 0; min-width: 100%; } /* 29차: 칸이 차고 비어도 아래 버튼 자리가 밀리지 않게(넘치면 왼쪽으로) */
 .hbslot { position: relative; width: 48px; height: 48px; border-radius: 50%; background: var(--panel); border: 2px solid #8a6a3a; padding: 0; overflow: hidden; display: grid; place-items: center; }
 .hbslot.item { border-radius: 10px; border-color: #7a8090; }
 .hbslot img { width: 32px; height: 32px; image-rendering: pixelated; margin-top: -6px; }
@@ -90,7 +90,10 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .hbslot u { position: absolute; left: 5px; top: 3px; text-decoration: none; font-size: 9px; color: var(--muted); z-index: 2; }
 .hbslot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: conic-gradient(rgba(8,8,14,.72) calc(var(--cd, 0) * 360deg), transparent 0); z-index: 1; pointer-events: none; }
 .hbslot.empty { border-style: dashed; border-color: var(--line); background: rgba(0,0,0,.25); }
-.hbslot.empty::before { content: '+'; color: var(--muted); font-size: 20px; }
+.hbslot.empty::before { content: '+'; color: var(--muted); font-size: 15px; }
+/* 29차: 빈 단축 칸은 작고 흐리게(사냥 화면이 보이게). 채우면 원래 크기 */
+.hbslot.empty { width: 26px; height: 26px; opacity: .5; }
+.hbslot.empty u { display: none; }
 .hbslot.empty img { display: none; }
 .hbslot.none img { filter: grayscale(1) brightness(.5); }
 .hbslot.ult { border-color: #ffd060; box-shadow: 0 0 8px rgba(255,208,96,.45); }

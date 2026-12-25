@@ -4,13 +4,16 @@ const KEY = 'hwantasy.ui';
 // 9차: page = 단축 칸 쪽(0·1), calm = 흔들림·번쩍임 줄이기
 // 16차: cycle = 자동 순환(자동 귀환 뒤 채우고 다시 사냥)
 // 17차: fav = 즐겨찾기 사냥터 입구(id) 또는 null
-const DEFAULTS = { zoom: 0, mini: true, page: 0, calm: false, cycle: false, fav: null };
+// 29차: music·sfx = 배경음악·효과음(처음엔 켜짐)
+const DEFAULTS = { music: true, sfx: true, zoom: 0, mini: true, page: 0, calm: false, cycle: false, fav: null };
 const FAVS = ['field', 'forest', 'mine', 'ruin', 'frost']; // 21차
 
 export function loadPrefs() {
   try {
     const raw = JSON.parse(window.localStorage.getItem(KEY) || '{}');
     return {
+      music: typeof raw.music === 'boolean' ? raw.music : DEFAULTS.music,
+      sfx: typeof raw.sfx === 'boolean' ? raw.sfx : DEFAULTS.sfx,
       zoom: [-1, 0, 1].includes(raw.zoom) ? raw.zoom : DEFAULTS.zoom,
       mini: typeof raw.mini === 'boolean' ? raw.mini : DEFAULTS.mini,
       page: [0, 1].includes(raw.page) ? raw.page : DEFAULTS.page,
@@ -22,5 +25,5 @@ export function loadPrefs() {
 }
 
 export function savePrefs(prefs) {
-  try { window.localStorage.setItem(KEY, JSON.stringify({ zoom: prefs.zoom, mini: prefs.mini, page: prefs.page, calm: prefs.calm, cycle: !!prefs.cycle, fav: FAVS.includes(prefs.fav) ? prefs.fav : null })); } catch { /* 저장 못 해도 이번 실행엔 적용 */ }
+  try { window.localStorage.setItem(KEY, JSON.stringify({ music: prefs.music !== false, sfx: prefs.sfx !== false, zoom: prefs.zoom, mini: prefs.mini, page: prefs.page, calm: prefs.calm, cycle: !!prefs.cycle, fav: FAVS.includes(prefs.fav) ? prefs.fav : null })); } catch { /* 저장 못 해도 이번 실행엔 적용 */ }
 }
