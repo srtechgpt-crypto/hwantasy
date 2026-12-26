@@ -1141,7 +1141,7 @@ export function initWindows() {
     const dirty = !sameRates(d, cur.orig);
     return `<div class="rates"><div><div class="presets">${presets}</div>${rows}</div>
       <div class="restim">
-        <p class="sub-t">새 기사가 처음부터 레벨 ${bal.progression.maxLevel}까지 자동 사냥하면</p>
+        <p class="sub-t">새 기사가 처음부터 레벨 ${bal.progression.simLevel}까지 자동 사냥하면</p>
         <p class="big-t">${hm(next)}</p>
         <p class="sub-t">${dirty ? `지금 배율로는 ${hm(now)}` : '지금 쓰는 배율입니다'}</p>
         <p class="sub-t fine-t">100마리마다 마을에서 물약·장비를 사고 안전 강화하는 모의 사냥 기준(장신구·마법인형·스킬 카드·엘릭서 없이)</p>

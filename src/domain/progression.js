@@ -3,7 +3,12 @@ import { passiveMods } from './skills.js';
 
 export function needExp(level, bal) {
   assertLevel(level, bal);
-  return Math.round(bal.progression.coefficient * level ** bal.progression.exponent * earlyFactor(level, bal) * lateFactor(level, bal));
+  return Math.round(bal.progression.coefficient * level ** bal.progression.exponent * earlyFactor(level, bal) * lateFactor(level, bal) * postFactor(level, bal));
+}
+// 35차(레벨 제한 없음): post.fromLevel을 넘으면 필요 경험치 × (레벨 ÷ fromLevel)^power. fromLevel 이하는 1(값 그대로)
+export function postFactor(level, bal) {
+  const p = bal.progression.post;
+  return p && level > p.fromLevel ? (level / p.fromLevel) ** p.power : 1;
 }
 // 21차: late.fromLevel 레벨부터 필요 경험치 × late.factor(서리 봉우리 구간 길이 조절 — 그 아래 레벨은 그대로)
 export function lateFactor(level, bal) {

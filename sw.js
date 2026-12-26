@@ -1,6 +1,6 @@
 "use strict";
 
-const VERSION = "817ee3f664f6";
+const VERSION = "ffd44f53c36d";
 const FILES = {
   ".nojekyll": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "assets/class_darkelf.png": "edabc5cb43c01135c1f7f99946b369841fdb1711a371796ad6c8e591e360f2ea",
@@ -574,8 +574,8 @@ const FILES = {
   "assets/tiles_ex.png": "2189ecbaad7b4fd703db4b418485ca4ab63dda917bf205d3a2367f15dfe980bd",
   "assets/ult_sword.png": "0f63c5f80c169f8812fd6805ec39b71c382adce7794822e7117cdc534e783519",
   "assets/출처.txt": "2bb8c4b9bd3dfd214230a1e1104bab13f6726ee329503bd453f812ec3daaffe9",
-  "data/balance.js": "c066dbaeae395ccbb0871ce6992cc0712245f6a1e440fe4110927943ca4e9376",
-  "data/estimate.js": "8a0bfb0b43f6be6658070acc0dade3f2638854ec04ead6dbe1f410d209ec8894",
+  "data/balance.js": "3b30e4fd945d0e1c1f0966d8677378d94d337b9f1402549ee49082e9481864e5",
+  "data/estimate.js": "5d9fa51df2bb025c8411ea32f61321336203d1260aced1604f5f743a84af06b4",
   "data/maps.js": "c7b0b074d26a777c59eb3bfe26a1d7ded27f08435436128cf02eefd770454f19",
   "icons/icon-192.png": "c1e8a42f4760de72d5ba21a1d683111e137ab863893827b5c4e9ed2ceb86aaf2",
   "icons/icon-512.png": "f236786d645fb51e02640e919d146a79b8d47925599c924ccb86ef4ae34470c7",
@@ -599,10 +599,10 @@ const FILES = {
   "src/domain/inventory.js": "1da5934cb14401a8155e776d17c24aee49cec9d3951045503292362241250f50",
   "src/domain/morph.js": "7d2231f7ed4cd003d5186a0a5c6c677c9ed9c209bb33434a2585c6c0b0466c66",
   "src/domain/path.js": "96e12b87b5e8843f0c38a03363cf4ab9ac8bc95fa3c166d668a65d0151ebc52f",
-  "src/domain/progression.js": "744ce5e16968a932ffc2919eac05b274321ef4d4f5e64f3914aca466a5ae82c6",
-  "src/domain/rewards.js": "d7aebad1216a05224fdd73a3b1c9f4852f365f0813b7a286a53d463603e399cb",
+  "src/domain/progression.js": "105f8333334d3c77839c6b78ebfcde6f14c489c2d7c01d01bb308010bb1adfee",
+  "src/domain/rewards.js": "614e604a8d4db1bff19bbd9b374ef460e9cf91b4ca9a1bcb36853d760749ee58",
   "src/domain/rng.js": "bc81a7f7bebb527ce7ac3bd95485b408897f0378a5ab6effca64446e84f2ac88",
-  "src/domain/save.js": "fb50fa4424d0f0425266ef9008e49a469a4fe9afd765d56d4f60a4dd9cf6b4ee",
+  "src/domain/save.js": "601ea4b967dc4589e6d9e2b644493d4fa0224a92090619430d568c890d145972",
   "src/domain/skills.js": "a1b25876fd0fcf607c2300e8486e42f7dfc9c116fb43b2fc34f9da2a41c54ca7",
   "src/main.js": "b4f6039cf10694fa59321a615f2b99456a204269993ec22ac0fd261da37c9d07",
   "src/scenes/World.js": "3b29a9ed1ebe15644e4ffe5ef0a911f6318b3423ff191a7ae922adee8ec6f309",
@@ -615,7 +615,7 @@ const FILES = {
   "src/ui/prefs.js": "aa6c4a9b0a23ae631e8b3d7ff63528d5c640f89c2eab082008eb5ba5a3338451",
   "src/ui/skillfx.js": "61e18be85fa38b398c81a913d067a519db5d5cbd325c3639aa242f51cc7a3fd5",
   "src/ui/sound.js": "502e3f24d401eb3809a1eac8d6a6a24f8916f02b9d7bfea3ee26c96603885c44",
-  "src/ui/windows.js": "673222e5f0623731c21731b9e193ba34d9ab5f19c6481a60adf5651d015d13cf",
+  "src/ui/windows.js": "f4ca62eabddf2fc864df3b7822c8d1bba8f8b1bc852dd4f75bd31057487a4926",
   "src/ui/worldmap.js": "5f05877b875d4c0886c8aa92bd88d1e4431c80b187aa9804c96325a50bad413c",
   "vendor/phaser.min.js": "e92ddef111ba42e92d316979c732311757093688ea1810591cb7aa2858eba7a7"
 };
