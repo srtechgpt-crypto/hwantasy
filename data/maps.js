@@ -28,6 +28,7 @@ export const REGIONS = [
   { id: 'glen', name: '버섯 골짜기', x0: 84, x1: 140, y0: H0, y1: H },
   { id: 'icecave', name: '얼음 동굴', x0: RUIN_W, x1: ICE_W, y0: H0, y1: H }, // 34차
   { id: 'canyon', name: '불타는 협곡', x0: ICE_W, x1: W, y0: H0, y1: H }, // 36차(바깥 — 어둡지 않음)
+  { id: 'lair', name: '고룡의 둥지', x0: ICE_W, x1: W }, // 38차: 협곡 동쪽 끝 용암 계단으로만(위층이지만 서리 봉우리와 이어지지 않음)
 ].map(r => ({ y0: 0, y1: H0, ...r }));
 // 32차 계단: 조이스틱으로 (x, y) 칸 가운데를 밟으면 to 칸으로. 걸을 수 있는 칸 위에 그림만 얹는다(옛 지도 칸은 그대로)
 export const STAIRS = [
@@ -44,6 +45,8 @@ export const STAIRS = [
   { id: 'caveUp', kind: 'up', look: 'icestep', x: 274, y: 47, to: { x: 283, y: 37 } },
   { id: 'caveDown', kind: 'down', look: 'lavastep', x: 318, y: 70, to: { x: 334, y: 66 } }, // 36차
   { id: 'canyonUp', kind: 'up', look: 'lavastep', x: 330, y: 66, to: { x: 314, y: 70 } },
+  { id: 'lairDown', kind: 'down', look: 'lavastep', x: 380, y: 66, to: { x: 335, y: 22 } }, // 38차
+  { id: 'lairUp', kind: 'up', look: 'lavastep', x: 331, y: 22, to: { x: 379, y: 70 } },
 ];
 // 32차 보물 상자(칸). 다시 닫히는 시간·보상은 balance.chest
 export const CHESTS = [
@@ -65,7 +68,12 @@ export const BOSS_ROOMS = [
   { id: 'boss', name: '큰울림의 방', x0: 190, x1: 202, y0: 14, y1: 30 },
   { id: 'lich', name: '기사왕의 방', x0: 250, x1: 262, y0: 14, y1: 30 },
   { id: 'drake', name: '서리 용의 둥지', x0: 310, x1: 322, y0: 14, y1: 30 }, // 21차
+  { id: 'wyrm', name: '용암 고룡의 싸움터', x0: 345, x1: 372, y0: 12, y1: 33 }, // 38차: 용암 호수 가운데 둥근 바위섬(ARENA)을 감싼 네모
 ];
+// 38차 싸움터 바위섬(칸, 타원)과 서쪽 대기 바위에서 건너오는 돌다리
+export const ARENA = { x: 358.5, y: 22.5, rx: 12.6, ry: 9.8 };
+export const LAIR_BRIDGES = [{ x0: 338, x1: 347, y0: 21, y1: 24 }];
+const LAIR_STAIRS = ['lairDown', 'lairUp']; // 협곡 장식 난수가 그대로이게 buildCanyon의 keep에서 뺌
 export const bossRoomOf = id => BOSS_ROOMS.find(r => r.id === id) ?? null;
 // 폐광 → 성터 굴(큰울림의 방 위, y 6~9). 이 칸들만 3차와 달라도 된다(시험이 확인)
 export const TUNNEL = { x0: 188, x1: OLD_W, y0: 6, y1: 10 };
@@ -395,7 +403,7 @@ function buildCanyon({ ground, deco, over, solid }) {
   for (const b of LAVA_BRIDGES) for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) { ground[y][x] = WATER; solid[y][x] = false; } // 다리 밑은 늘 용암
   const wet = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (ground[j][i] === WATER) return true; return false; };
   for (let y = C.y0; y < C.y1; y += 2) for (let x = C.x0; x < C.x1; x += 2) if ((x < C.x0 + 2 || x >= C.x1 - 2 || y < C.y0 + 2 || y >= C.y1 - 2 || !open(x + 1, y + 1)) && !wet(x, y, 2, 2)) put('wallRock', x, y);
-  const keep = [...STAIRS.flatMap(v => [v, v.to]), ...CHESTS].filter(v => v.y >= H0 && v.x >= C.x0);
+  const keep = [...STAIRS.filter(v => !LAIR_STAIRS.includes(v.id)).flatMap(v => [v, v.to]), ...CHESTS].filter(v => v.y >= H0 && v.x >= C.x0);
   const clear = (x, y, w, h) => {
     for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) if (solid[j][i] || deco[j][i] >= 0 || over[j][i] >= 0 || ground[j][i] === WATER) return false;
     return !LAVA_BRIDGES.some(b => x + w > b.x0 - 4 && x < b.x1 + 4 && y + h > b.y0 - 1 && y < b.y1 + 1) && !keep.some(v => x + w > v.x - 2 && x < v.x + 3 && y + h > v.y - 2 && y < v.y + 3);
@@ -406,6 +414,36 @@ function buildCanyon({ ground, deco, over, solid }) {
   const seen = new Set(), q = [[334, 66]];
   while (q.length) { const [x, y] = q.pop(), k = y * W + x; if (x < C.x0 || x >= C.x1 || y < H0 || y >= H || solid[y][x] || seen.has(k)) continue; seen.add(k); q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]); }
   for (let y = C.y0; y < C.y1; y++) for (let x = C.x0; x < C.x1; x++) if (!solid[y][x] && !seen.has(y * W + x)) { if (deco[y][x] < 0 && over[y][x] < 0) put('stone', x, y); else solid[y][x] = true; }
+}
+
+// 38차 고룡의 둥지(별도 난수, x 324~383·y 0~43만): 서쪽 대기 바위 → 돌다리 → 용암 호수 가운데 바위섬
+function buildLair({ ground, deco, over, solid }) {
+  const lr = rng(20261238), pick = a => a[Math.floor(lr() * a.length)], L = REGIONS.find(r => r.id === 'lair');
+  const put = (name, x, y) => {
+    const o = OBJECTS[name];
+    for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) {
+      const idx = t(o.c + i, o.r + j);
+      if (j >= o.h - o.solidRows) { deco[y + j][x + i] = idx; solid[y + j][x + i] = true; } else over[y + j][x + i] = idx;
+    }
+  };
+  const isle = (x, y) => ((x + 0.5 - ARENA.x) / ARENA.rx) ** 2 + ((y + 0.5 - ARENA.y) / ARENA.ry) ** 2 < 1;
+  const lake = (x, y) => { const a = Math.atan2(y + 0.5 - ARENA.y, x + 0.5 - ARENA.x); return ((x + 0.5 - ARENA.x) / 20) ** 2 + ((y + 0.5 - ARENA.y) / 16) ** 2 < 1 + 0.05 * Math.sin(a * 7) + 0.05 * Math.sin(a * 4 + 1); };
+  const pad = (x, y) => ((x + 0.5 - 333.5) / 6.5) ** 2 + ((y + 0.5 - 22.5) / 7) ** 2 < 1;
+  const onBridge = (x, y) => LAIR_BRIDGES.some(b => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1);
+  for (let y = L.y0; y < L.y1; y++) for (let x = L.x0; x < L.x1; x++) {
+    const lava = lake(x, y) && !isle(x, y), walk = isle(x, y) || pad(x, y) || onBridge(x, y);
+    ground[y][x] = lava ? WATER : pick(CAVE_FLOOR); solid[y][x] = lava && !onBridge(x, y); // 다리 밑은 늘 용암, 나머지 바닥은 아래에서 바위로 채움
+    if (!lava && !walk) solid[y][x] = null; // 채울 자리
+  }
+  const fill = (x, y) => y >= L.y0 && y < L.y1 && x >= L.x0 && x < L.x1 && solid[y][x] === null;
+  for (let y = L.y0; y < L.y1; y += 2) for (let x = L.x0; x < L.x1; x += 2) if (fill(x, y) && fill(x + 1, y) && fill(x, y + 1) && fill(x + 1, y + 1)) put('wallRock', x, y);
+  for (let y = L.y0; y < L.y1; y++) for (let x = L.x0; x < L.x1; x++) if (solid[y][x] === null) put('stone', x, y);
+  // 대기 바위의 장식(계단·다리 길은 비움)
+  for (const [name, x, y] of [['crystal', 329, 18], ['deadTree', 333, 16], ['crystalP', 336, 18], ['bush', 329, 27], ['deadTree', 334, 26], ['crystal', 337, 27]]) {
+    const o = OBJECTS[name]; let ok = true;
+    for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) if (solid[y + j][x + i] || ground[y + j][x + i] === WATER) ok = false;
+    if (ok) put(name, x, y);
+  }
 }
 
 export function buildWorld() {
@@ -567,6 +605,7 @@ export function buildWorld() {
   buildWest({ ground, deco, over, solid }); // 33차(그 밖의 칸에 영향 없음)
   buildIce({ ground, deco, over, solid }); // 34차
   buildCanyon({ ground, deco, over, solid }); // 36차
+  buildLair({ ground, deco, over, solid }); // 38차
 
   // NPC 자리는 막힘(그림은 장면이 그림)
   for (const n of NPCS) solid[n.y][n.x] = true;
@@ -584,6 +623,7 @@ export function buildWorld() {
       { x: (R2.x0 - 4) * TILE + 8, y: 17 * TILE + 8, text: '기사왕의 방' },
       { x: (TUNNEL2.x0 - 1) * TILE, y: (TUNNEL2.y0 - 1) * TILE, text: '서리 봉우리 →' },
       { x: (BOSS_ROOMS[2].x0 - 4) * TILE + 8, y: 17 * TILE + 8, text: '서리 용의 둥지' },
+      { x: 341 * TILE, y: 17 * TILE + 8, text: '용암 고룡의 싸움터 →' }, // 38차
       ...STAIRS.map(v => ({ x: v.x * TILE + 8, y: v.y * TILE - 20, text: regionName(regionAtTile(v.to.x, v.to.y).id) + (v.kind === 'down' ? ' ↓' : ' ↑') })),
     ],
   };

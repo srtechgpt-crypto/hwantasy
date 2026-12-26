@@ -923,7 +923,7 @@ export function initWindows() {
     return parts.length ? `<p class="named-t">${parts.join(' · ')}</p>` : '';
   }
   const CODEX_GROUPS = [['무기 모음', (id) => id.startsWith('wpn')], ['머리·몸 (투구·티셔츠·망토·장갑)', (id) => id.startsWith('top')],
-    ['허리·다리 (벨트·바지·부츠)', (id) => id.startsWith('low')], ['빛나는 장비', (id) => id.startsWith('rare')], ['특별', (id) => ['body', 'lich', 'drake'].includes(id)], ['이름난 장비 (몬스터마다 하나)', (id) => id.startsWith('named')]]; // 21차 ⑤ #12, 25차
+    ['허리·다리 (벨트·바지·부츠)', (id) => id.startsWith('low')], ['빛나는 장비', (id) => id.startsWith('rare')], ['특별', (id) => ['body', 'lich', 'drake', 'wyrm'].includes(id)], ['이름난 장비 (몬스터마다 하나)', (id) => id.startsWith('named')]]; // 21차 ⑤ #12, 25차
   function viewCodex(s) {
     const done = col.doneSets(s.codex, bal).length, total = bal.codex.length, p = col.permOf({ ...s, title: null, equip: {} }, bal); // 25차: 낀 장비의 경험치·돈 %는 빼고
     const sum = col.fxText(p) || '아직 없음';

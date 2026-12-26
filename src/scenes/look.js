@@ -1,6 +1,6 @@
 // 29차 바람 마을·이슬 들판, 30차 그늘 숲·잿돌 폐광, 31차 망자의 성터·서리 봉우리의 새 그림. 보기만 바꾼다 — 지도 자료(wmap)·부딪힘·전투 계산은 읽기만 한다.
 // 그림이 하나라도 없으면 그 부분(지역의 땅과 물건 / 몬스터마다 / 상인마다)만 예전 그림으로 돌아간다.
-import { LAKE_BRIDGES, ICE_BRIDGES, LAVA_BRIDGES } from '../../data/maps.js';
+import { LAKE_BRIDGES, ICE_BRIDGES, LAVA_BRIDGES, LAIR_BRIDGES } from '../../data/maps.js';
 const COLS = 28, t = (c, r) => r * COLS + c;
 export const LOOK_W = 84; // 29차 마을+들판의 폭
 const ROAD = t(18, 11), PLAZA = t(26, 11), WATER = t(23, 6);
@@ -131,6 +131,8 @@ const LANDS = {
   icecave: { src: 'icecave_ground', hi: 'j', water: 'icecave_water', wall: '#1b2c4a', spot: ['8,18,46', '150,220,255'], shadow: 'rgba(8,18,40,.42)' }, // 34차: water = 물가는 다른 이음 그림을 덧그림
   canyon: { src: 'canyon_ground', hi: 'v', water: 'canyon_lava', wall: '#1c1418', spot: ['20,6,8', '255,120,40'], shadow: 'rgba(14,4,6,.45)' }, // 36차
 };
+LANDS.lair = { ...LANDS.canyon }; // 38차 고룡의 둥지(같은 땅·용암 그림, 이음은 따로)
+const FIERY = new Set(['canyon', 'lair']);
 // 지역: 한 지역의 그림이 하나라도 없으면 그 지역만 예전 타일
 export const ZONES = [
   { id: 'town', land: 'green', x0: 0, x1: LOOK_W, objs: OBJS, extra: ['ground', 'decal'] },
@@ -144,12 +146,13 @@ export const ZONES = [
   { id: 'glen', land: 'glen', x0: 84, x1: 140, y0: 44, y1: 88, objs: GLEN, extra: ['glen_ground', 'decal30'] },
   { id: 'icecave', land: 'icecave', x0: 264, x1: 324, y0: 44, y1: 88, objs: ICECAVE, extra: ['icecave_ground', 'decal31', 'icecave_water'] }, // 34차
   { id: 'canyon', land: 'canyon', x0: 324, x1: 384, y0: 44, y1: 88, objs: CANYON, extra: ['canyon_ground', 'decal30', 'canyon_lava'] }, // 36차
+  { id: 'lair', land: 'lair', x0: 324, x1: 384, objs: CANYON, extra: ['canyon_ground', 'decal30', 'canyon_lava'] }, // 38차
 ].map((z) => ({ y0: 0, y1: 44, ...z }));
 export const LOOK_END = 384;
 for (const z of ZONES) z.imgs = [...z.extra, ...new Set(z.objs.flatMap((o) => [...o.img, ...(o.top ?? [])]))];
 // 물을 건너는 나무다리: 숲 개울 하나, 33차 호수 둘(LAKE_BRIDGES). x0·x1은 양쪽 땅까지 1칸씩 걸침, 그 안쪽이 물 칸
-export const BRIDGES = { forest: [{ x0: 109, x1: 113, y0: 19, y1: 25 }], lake: LAKE_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1 })), icecave: ICE_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1, ice: true })), canyon: LAVA_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1, stone: true })) };
-const inBridge = (x, y) => (y < 44 ? BRIDGES.forest : x < 264 ? BRIDGES.lake : x < 324 ? BRIDGES.icecave : BRIDGES.canyon).some((b) => x > b.x0 && x < b.x1 - 1 && y >= b.y0 && y < b.y1);
+export const BRIDGES = { forest: [{ x0: 109, x1: 113, y0: 19, y1: 25 }], lake: LAKE_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1 })), icecave: ICE_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1, ice: true })), canyon: LAVA_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1, stone: true })), lair: LAIR_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1, stone: true })) };
+const inBridge = (x, y) => (y < 44 ? (x < 324 ? BRIDGES.forest : BRIDGES.lair) : x < 264 ? BRIDGES.lake : x < 324 ? BRIDGES.icecave : BRIDGES.canyon).some((b) => x > b.x0 && x < b.x1 - 1 && y >= b.y0 && y < b.y1);
 
 // 몬스터: 48×48 한 줄 — 0·1 서기, 2~7 걷기, 8~13 공격, 14~21 쓰러짐. top = 발에서 머리까지
 export const MON_ART = { jelly: { top: 23 }, mouse: { top: 17 }, hopfrog: { top: 24 }, goblin: { top: 27 },
@@ -161,7 +164,8 @@ export const MON_ART = { jelly: { top: 23 }, mouse: { top: 17 }, hopfrog: { top:
   lavahound: { top: 34 }, scalelancer: { top: 38 }, lavagiant: { top: 41 } }; // 36차
 // 보스: 정사각 칸(size) 한 줄 — 0·1 서기, 2~7 걷기, 8~13 주먹, 14~21 땅 울림, 22~29 쓰러짐
 export const BOSS_ART = { boss: { top: 57, size: 96, origin: 87 / 96, die: [22, 29], rate: 9, hold: 1700 },
-  lich: { top: 70, size: 96, origin: 87 / 96, die: [22, 29], rate: 9, hold: 1700, body: 34 }, drake: { top: 75, size: 112, origin: 101 / 112, die: [22, 29], rate: 9, hold: 1700, body: 36 } };
+  lich: { top: 70, size: 96, origin: 87 / 96, die: [22, 29], rate: 9, hold: 1700, body: 34 }, drake: { top: 75, size: 112, origin: 101 / 112, die: [22, 29], rate: 9, hold: 1700, body: 36 },
+  wyrm: { top: 112, size: 168, origin: 152 / 168, die: [22, 29], rate: 8, hold: 2200, body: 54 } }; // 38차(서리 용 그림을 용암빛으로 칠하고 1.5배)
 export const MON_ORIGIN = 42 / 48;
 const ATK_MS = 420, HURT_MS = 200;
 // 지금 자세의 칸 번호. now·atkAt·hurtAt = 게임 시계(ms)
@@ -175,8 +179,9 @@ export function monPose({ now, atkAt = -1e9, hurtAt = -1e9, moving = false, seed
 
 // 보스 자세. 땅 울림은 warn(ms) 동안 주먹을 들고 있다가 판정 순간(slamAt + warn)부터 내려친 칸을 보여 준다
 const BOSS_ATK_MS = 520, SLAM_AFTER = 480;
-export function bossPose({ now, atkAt = -1e9, slamAt = -1e9, warn = 1000, moving = false }) {
+export function bossPose({ now, atkAt = -1e9, slamAt = -1e9, warn = 1000, moving = false, breath = false }) {
   const s = now - slamAt, a = now - atkAt;
+  if (breath && s >= 0 && s < warn + SLAM_AFTER) return s < warn ? (s < warn * 0.5 ? 8 : 9) : 11; // 38차 숨결: 몸을 뒤로 뺐다가 입을 벌리고 내밂
   if (s >= 0 && s < warn + SLAM_AFTER) {
     if (s >= warn) return s < warn + 90 ? 20 : 21;
     if (s < warn * 0.32) return s < warn * 0.14 ? 14 : 15;
@@ -198,7 +203,7 @@ export function groundKinds(wmap, w = LOOK_W) {
     const v = wmap.ground[y][x];
     if (y >= 44 && x < 84) return v === WATER ? 'w' : v === ROAD ? 'd' : 'g'; // 33차 호숫가
     if (y >= 44 && x < 140) return hash(x >> 2, (y + (x >> 2)) >> 2) % 9 < 3 || (hash(x >> 1, y >> 1) % 13 === 0) ? 'm' : 'o'; // 33차 골짜기: m 보랏빛 이끼 · o 흙
-    if (y >= 44 && x >= 324) { // 36차 협곡: w 용암 · v 붉은 땅(용암가 2칸은 재) · a 재
+    if (x >= 324) { // 38차 위층 고룡의 둥지도 같은 땅 · 36차 협곡: w 용암 · v 붉은 땅(용암가 2칸은 재) · a 재
       if (v === WATER) return 'w';
       for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (wmap.ground[y + j]?.[x + i] === WATER) return 'a';
       return Math.sin(x * 0.36 + Math.sin(y * 0.29) * 2.1) + Math.sin(y * 0.47 + Math.sin(x * 0.23 + 1) * 1.8) > 0.35 ? 'v' : 'a';
@@ -276,12 +281,12 @@ export function buildLook(scene, wmap) {
     for (const u of r.used) used.add(u);
     for (const o of r.objs) {
       const im = scene.add.image(o.x, o.y, `lk_${o.img}`).setOrigin(0.5, 1).setFlipX(o.flip).setDepth(10 + o.y / 1000);
-      props.push(im); if (z.id === 'icecave' && o.x + im.width / 2 > z.x1 * 16) im.setCrop(0, 0, im.width / 2 + z.x1 * 16 - o.x, im.height); // 36차: 동굴 끝 얼음이 옆 협곡 화면으로 삐져나오지 않게
+      props.push(im); if ((z.id === 'icecave' || z.id === 'frost') && o.x + im.width / 2 > z.x1 * 16) im.setCrop(0, 0, im.width / 2 + z.x1 * 16 - o.x, im.height); // 36차: 동굴 끝 얼음이 옆 협곡 화면으로 삐져나오지 않게
       if (im.height > 34 && !o.wall) tall.push(im); // 기사가 뒤에 있으면 비쳐 보일 것(나무·집)
       if (o.glow && glowTexture(scene)) { const g = scene.add.image(o.x, o.y - 9, 'lk_glow').setTint(o.glow).setBlendMode('ADD').setAlpha(0.42).setDepth(976); props.push(g); glows.push(g); }
     }
   }
-  if (done.has('canyon') && glowTexture(scene)) for (let y = 45; y < 88; y += 3) for (let x = 325; x < 384; x += 3) if (kinds[y][x] === 'w') { // 36차 용암이 뿜는 빛(천천히 숨쉼)
+  if (glowTexture(scene)) for (let y = 1; y < 88; y += y === 43 ? 2 : 3) for (let x = 325; x < 384; x += 3) if (kinds[y][x] === 'w' && done.has(y < 44 ? 'lair' : 'canyon')) { // 36차 용암이 뿜는 빛(천천히 숨쉼)
     const g = scene.add.image(x * 16 + 8, y * 16 + 8, 'lk_glow').setTint(0xff6a1c).setBlendMode('ADD').setScale(1.7).setAlpha(0.26).setDepth(976); g.beat = hash(x, y) % 628 / 100; props.push(g); glows.push(g); lava.push(g);
   }
   return done.size ? { used, tall, props, glows, lava, zones: done, fresh: (x, y) => done.has(zoneAt(x, y)?.id), viewX: null } : null;
@@ -319,7 +324,7 @@ function paintZone(scene, wmap, z, kinds, { objs, used }) {
     const q = [K(x - 1, y - 1), K(x, y - 1), K(x - 1, y), K(x, y)];
     if (q.includes('w')) c.drawImage(img(L.water), q.reduce((s, k, i) => s + (k !== 'w' ? 1 << i : 0), 0) * S, 0, S, S, x * S - 8, y * S - 8, S, S);
   }
-  if (z.id === 'canyon') for (let y = Y0; y < H; y++) for (let x = z.x0; x < z.x1; x++) { // 36차: 용암 위에 식어 굳은 껍질과 밝은 웅덩이를 얹어 무늬가 되풀이돼 보이지 않게
+  if (FIERY.has(z.id)) for (let y = Y0; y < H; y++) for (let x = z.x0; x < z.x1; x++) { // 36차: 용암 위에 식어 굳은 껍질과 밝은 웅덩이를 얹어 무늬가 되풀이돼 보이지 않게
     const n = hash(x * 3 + 1, y * 5 + 2); if (n % 100 > 34 || K(x, y) !== 'w' || K(x - 1, y) !== 'w' || K(x + 1, y) !== 'w' || K(x, y - 1) !== 'w' || K(x, y + 1) !== 'w') continue;
     const hot = n % 3 === 0, rx = 4 + ((n >>> 5) % 6), ry = 3 + ((n >>> 9) % 4), cx = x * S + 8 + ((n >>> 12) % 7) - 3, cy = y * S + 8 + ((n >>> 15) % 7) - 3;
     for (const [g, col] of hot ? [[1, '#ffb52e'], [0, '#ffe36a']] : [[1, '#c42f0c'], [0, '#5e1a12'], [-2, '#43131a']]) { c.fillStyle = col; for (let v = -ry - 1; v <= ry + 1; v++) { const t = 1 - (v / (ry + g + 0.5)) ** 2; if (t <= 0) continue; const w = Math.round((rx + g) * Math.sqrt(t) + (hash(v + 40, n % 997) % 3) - 1); if (w > 0) c.fillRect(cx - w, cy + v, w * 2, 1); } }
@@ -333,7 +338,7 @@ function paintZone(scene, wmap, z, kinds, { objs, used }) {
     if (z.id === 'town' || z.id === 'lake') d = flower >= 0 ? (n >>> 3) % 4 : grass && n % 100 < 11 ? 4 + ((n >>> 8) % 3) : k === 'd' && n % 100 < 6 ? 7 : -1;
     else if (mine) d = n % 100 < 13 ? 6 + [0, 1, 2, 0, 1, 2, 3][(n >>> 8) % 7] : -1;
     else if (z.id === 'ruin' || z.id === 'crypt') d = n % 100 < 12 ? (k === 'b' || k === 'l' ? [2, 4, 4, 0, 2][(n >>> 8) % 5] : [3, 2, 3, 0, 3, 1, 2][(n >>> 8) % 7]) : -1;
-    else if (z.id === 'canyon') d = -1; // 36차: 풀·꽃 장식 없음
+    else if (FIERY.has(z.id)) d = -1; // 36차: 풀·꽃 장식 없음
     else if (z.id === 'icecave') d = k === 'j' && n % 100 < 10 ? [5, 7, 8][(n >>> 8) % 3] : -1; // 34차
     else if (z.id === 'frost') d = n % 100 < 15 && k === 'n' ? [5, 6, 5, 7, 5, 8][(n >>> 8) % 6] : -1;
     else d = grass && n % 100 < 26 ? [0, 1, 5, 2, 0, 1, 5, 3, 4, 2][(n >>> 8) % 10] : k === 'd' && n % 100 < 9 ? 2 : -1;

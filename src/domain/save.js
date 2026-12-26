@@ -42,7 +42,8 @@ import { balForSave, classBal, canWield, isClassId, CLASS_SINCE } from './classe
 // 24 = 2026-12-26 35차: 레벨 제한 없음(51 이상). 모양은 v23 그대로. 23 → 24는 v23 규칙(no35: 최대 50)으로 검사한 뒤 번호만
 // 25 = 2026-12-26 36차: 불타는 협곡(canyon)·새 몬스터·상자·용암강 장비(p36)·55/60 보상. 모양은 v24 그대로. 24 → 25는 v24 규칙(no36)으로 검사한 뒤 번호만
 // 26 = 2026-12-26 37차: 새 변신 용암 군주(lavalord). 모양은 v25 그대로. 25 → 26은 v25 규칙(no37)으로 검사한 뒤 번호만
-export const SAVE_VERSION = 26;
+// 27 = 2026-12-26 38차: 용암 고룡(bosses.wyrm)·고룡의 둥지(lair)·영웅·전설 용암강(p38). 26 → 27은 v26 규칙(no38)으로 검사한 뒤 새 보스 칸만 더함
+export const SAVE_VERSION = 27;
 const KEYS = ['hwantasy.A', 'hwantasy.B'];
 export const V1_BACKUP_KEY = 'hwantasy.v1backup';
 export const V2_BACKUP_KEY = 'hwantasy.v2backup';
@@ -67,13 +68,15 @@ export const V22_BACKUP_KEY = 'hwantasy.v22backup'; // 34차
 export const V23_BACKUP_KEY = 'hwantasy.v23backup'; // 35차
 export const V24_BACKUP_KEY = 'hwantasy.v24backup'; // 36차
 export const V25_BACKUP_KEY = 'hwantasy.v25backup'; // 37차
+export const V26_BACKUP_KEY = 'hwantasy.v26backup'; // 38차
 export const V18_BACKUP_KEY = 'hwantasy.v18backup'; // 27차
 export const V17_BACKUP_KEY = 'hwantasy.v17backup'; // 26차 ⑤ #4: 저장 구조가 크게 바뀌므로 v16·v17 원문도 보관해야만 덮어쓴다
-const BACKUP_KEYS = { 1: V1_BACKUP_KEY, 2: V2_BACKUP_KEY, 3: V3_BACKUP_KEY, 4: V4_BACKUP_KEY, 5: V5_BACKUP_KEY, 6: V6_BACKUP_KEY, 7: V7_BACKUP_KEY, 8: V8_BACKUP_KEY, 9: V9_BACKUP_KEY, 10: V10_BACKUP_KEY, 11: V11_BACKUP_KEY, 12: V12_BACKUP_KEY, 13: V13_BACKUP_KEY, 14: V14_BACKUP_KEY, 15: V15_BACKUP_KEY, 16: V16_BACKUP_KEY, 17: V17_BACKUP_KEY, 18: V18_BACKUP_KEY, 19: V19_BACKUP_KEY, 20: V20_BACKUP_KEY, 21: V21_BACKUP_KEY, 22: V22_BACKUP_KEY, 23: V23_BACKUP_KEY, 24: V24_BACKUP_KEY, 25: V25_BACKUP_KEY };
+const BACKUP_KEYS = { 1: V1_BACKUP_KEY, 2: V2_BACKUP_KEY, 3: V3_BACKUP_KEY, 4: V4_BACKUP_KEY, 5: V5_BACKUP_KEY, 6: V6_BACKUP_KEY, 7: V7_BACKUP_KEY, 8: V8_BACKUP_KEY, 9: V9_BACKUP_KEY, 10: V10_BACKUP_KEY, 11: V11_BACKUP_KEY, 12: V12_BACKUP_KEY, 13: V13_BACKUP_KEY, 14: V14_BACKUP_KEY, 15: V15_BACKUP_KEY, 16: V16_BACKUP_KEY, 17: V17_BACKUP_KEY, 18: V18_BACKUP_KEY, 19: V19_BACKUP_KEY, 20: V20_BACKUP_KEY, 21: V21_BACKUP_KEY, 22: V22_BACKUP_KEY, 23: V23_BACKUP_KEY, 24: V24_BACKUP_KEY, 25: V25_BACKUP_KEY, 26: V26_BACKUP_KEY };
 // v3 보스 키(고정). 보스를 더 늘리면 버전을 올리고 변환을 추가한다
 export const V3_BOSSES = ['boss', 'lich'];
 export const V15_BOSSES = ['boss', 'lich', 'drake']; // 21차
-export const bossIdsFor = version => (version >= 15 ? V15_BOSSES : V3_BOSSES);
+export const V27_BOSSES = [...V15_BOSSES, 'wyrm']; // 38차
+export const bossIdsFor = version => (version >= 27 ? V27_BOSSES : version >= 15 ? V15_BOSSES : V3_BOSSES);
 // 버전 1 때의 경험치 공식(고정): round(72 × L^2.15). 변환 전 v1 검사·비율 계산에만 쓴다
 const V1_PROGRESSION = { coefficient: 72, exponent: 2.15 };
 // 버전 2(3차 게시본) 때의 경험치 공식(고정): 계수 127·초반 감소. 5차에서 계수를 바꿔도 v2 기록은 이 공식으로 검사·비율 변환
@@ -269,8 +272,19 @@ export const no36 = b => {
 // 37차: v25 이하 규칙 = 용암 군주 변신 없음(여러 번 써도 같음). 늘 no36보다 먼저. 변신 숫자는 저장 검사와 무관
 const MORPH37 = new Set(['lavalord']);
 export const no37 = b => (b.morphs?.some(m => m.p37 || MORPH37.has(m.id)) ? { ...b, morphs: b.morphs.filter(m => !m.p37 && !MORPH37.has(m.id)) } : b);
+// 38차: v26 이하 규칙 = 용암 고룡·둥지·영웅/전설 용암강 없음(여러 번 써도 같음). 늘 no37보다 먼저. 정의가 먼저 빠진 밸런스에서도 알아보게 이름으로도 본다
+const GONE38 = { codex: new Set(['wyrm']), titles: new Set(['wyrmSlayer']), monsters: new Set(['wyrm']), maps: new Set(['lair']) };
+export const no38 = b => {
+  const gone = (k, x) => x.p38 || !!GONE38[k]?.has(x.id), keys = ['weapons', 'armors', 'consumables', 'monsters', 'maps', 'codex', 'titles'].filter(k => b[k]?.some(x => gone(k, x)));
+  if (!keys.length && !('wyrm' in b)) return b;
+  const { wyrm: _wyrm, ...out } = b;
+  for (const k of keys) out[k] = b[k].filter(x => !gone(k, x));
+  return out;
+};
 export const balFor = (bal, version) => {
   bal = bal?.classBase ?? bal; // ⑤ #8: 직업 보기를 넘겨도 원래 밸런스에서 고른다
+  if (version === 27) return bal;
+  bal = no38(bal); // 38차: 26 이하는 모두 용암 고룡 없음
   if (version === 26) return bal;
   bal = no37(bal); // 37차: 25 이하는 모두 용암 군주 없음
   if (version === 25) return bal;
@@ -306,7 +320,7 @@ export function newGame(bal, opts = {}) {
   const save = {
     version: SAVE_VERSION, seq: 0, savedAt: 0, warehouse: [], wgold: 0, roster: [],
     rates: { exp: 1, drop: 1, gold: 1, enchant: 1 },
-    bosses: Object.fromEntries(V15_BOSSES.map(id => [id, null])), nextUid: 1,
+    bosses: Object.fromEntries(V27_BOSSES.map(id => [id, null])), nextUid: 1,
     chests: {}, // 32차
     gifts: (bal.gifts ?? []).map(g => g.id), // 23차: 새 계정은 지금 있는 선물을 받지 않는다
   };
@@ -389,6 +403,7 @@ const validHero = (h, version) => isRecord(h) && Object.getPrototypeOf(h) === Ob
 export function validate(save, bal, version = SAVE_VERSION) {
   bal = bal?.classBase ?? bal;
   if (version < 18 || !isRecord(save) || save.version !== version) return validateOne(save, bal, version); // 27차: v18·v19 모두 계정 검사
+  if (version < 27) bal = no38(bal); // 38차
   if (version < 26) bal = no37(bal); // 37차
   if (version < 25) bal = no36(bal); // 36차
   if (version < 24) bal = no35(bal); // 35차
@@ -426,6 +441,7 @@ export function validate(save, bal, version = SAVE_VERSION) {
   return { ok: errors.length === 0, errors };
 }
 function validateOne(save, bal, version) {
+  if (version < 27 && isRecord(bal)) bal = no38(bal); // 38차
   if (version < 26 && isRecord(bal)) bal = no37(bal); // 37차
   if (version < 25 && isRecord(bal)) bal = no36(bal); // 36차
   if (version < 24 && isRecord(bal?.progression)) bal = no35(bal); // 35차
@@ -487,6 +503,7 @@ function validateOne(save, bal, version) {
       if (def.p27 && version < 19) bad('옛 버전 기록에 27차 아이템이 있습니다'); // 27차
       if (def.p28 && version < 20) bad('옛 버전 기록에 28차 아이템이 있습니다'); // 28차
       if (def.p36 && version < 25) bad('옛 버전 기록에 36차 아이템이 있습니다'); // 36차
+      if (def.p38 && version < 27) bad('옛 버전 기록에 38차 아이템이 있습니다'); // 38차
       if (!integer(item.count, 1, gear ? 1 : bal.inventory.stackMax)) bad('아이템 수량이 올바르지 않습니다');
       if (gear ? !integer(item.enchant, 0, enchantRule(def, bal).max) : item.enchant !== undefined) bad('아이템 강화 단계가 올바르지 않습니다');
       // 13차: 잠금은 v9 장비에만, 값은 true만(없으면 안 잠김)
@@ -826,7 +843,16 @@ function v25to26(save, bal) {
   next.version = 26;
   return next;
 }
-const STEPS = { 16: v16to17, 17: v17to18, 18: v18to19, 19: v19to20, 20: v20to21, 21: v21to22, 22: v22to23, 23: v23to24, 24: v24to25, 25: v25to26 };
+// 26→27(38차): v26 규칙(고룡 없음)으로 검사한 뒤 새 보스 칸(아직 안 잡음)을 더한다
+function v26to27(save, bal) {
+  const check = validate(save, balFor(bal, 26), 26);
+  if (!check.ok) throw new TypeError(`버전 26 저장 검사 실패: ${check.errors.join('; ')}`);
+  const next = clone(save);
+  next.version = 27;
+  next.bosses = { ...next.bosses, wyrm: null };
+  return next;
+}
+const STEPS = { 16: v16to17, 17: v17to18, 18: v18to19, 19: v19to20, 20: v20to21, 21: v21to22, 22: v22to23, 23: v23to24, 24: v24to25, 25: v25to26, 26: v26to27 };
 export function migrate(save, bal = defaultBalance) {
   if (!isRecord(save)) throw new TypeError('지원하지 않는 저장 버전입니다');
   bal = bal?.classBase ?? bal;

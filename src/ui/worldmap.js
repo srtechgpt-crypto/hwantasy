@@ -3,7 +3,7 @@
 import bal from '../../data/balance.js';
 import { REGIONS, ZONES, NPCS, BOSS_ROOMS, TELEPORTS, TILE, STAIRS, CHESTS, regionAtTile, regionName } from '../../data/maps.js';
 
-const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72', icecave: '#5f86ad', canyon: '#7d4a3c' }; // 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
+const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72', icecave: '#5f86ad', canyon: '#7d4a3c', lair: '#6e3a30' }; // 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
 const WATER = 6 * 28 + 23, WATER_COLOR = '#2f6c9c', LAVA_COLOR = '#ff7a24'; // 물은 막힌 칸이지만 파랗게
 const WALL = 'rgba(12,14,22,0.85)';
 const FONT = "bold %dpx system-ui, 'Malgun Gothic', sans-serif";
@@ -33,7 +33,7 @@ function baseFor(wmap, x0, x1, y0, y1, px) {
     g.fillStyle = GROUND[r.id] ?? '#555';
     g.fillRect((Math.max(r.x0, x0) - x0) * px, (Math.max(r.y0, y0) - y0) * px, (Math.min(r.x1, x1) - Math.max(r.x0, x0)) * px, (Math.min(r.y1, y1) - Math.max(r.y0, y0)) * px);
   }
-  for (const r of REGIONS) for (let y = Math.max(r.y0, y0); y < Math.min(r.y1, y1); y++) for (let x = Math.max(r.x0, x0); x < Math.min(r.x1, x1); x++) if (wmap.solid[y][x]) { g.fillStyle = wmap.ground[y][x] === WATER ? (r.id === 'canyon' ? LAVA_COLOR : WATER_COLOR) : WALL; g.fillRect((x - x0) * px, (y - y0) * px, px, px); }
+  for (const r of REGIONS) for (let y = Math.max(r.y0, y0); y < Math.min(r.y1, y1); y++) for (let x = Math.max(r.x0, x0); x < Math.min(r.x1, x1); x++) if (wmap.solid[y][x]) { g.fillStyle = wmap.ground[y][x] === WATER ? (r.id === 'canyon' || r.id === 'lair' ? LAVA_COLOR : WATER_COLOR) : WALL; g.fillRect((x - x0) * px, (y - y0) * px, px, px); }
   cache.set(key, c);
   return c;
 }
@@ -64,7 +64,7 @@ export function drawWorldMap(canvas, { view, wmap, knight, bossState }) {
       if (r.x0 > 0) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(r.x0 * px, r.y0 * px, 1, (r.y1 - r.y0) * px); }
       const lv = recLevel(r.id);
       label(g, r.name, cx, cy - 12, 18, '#ffffff');
-      label(g, lv ? `권장 Lv ${lv.min}~${lv.max}` : '마을', cx, cy + 12, 13, '#ffe7a8');
+      label(g, lv ? `권장 Lv ${lv.min}~${lv.max}` : r.id === 'town' ? '마을' : '보스', cx, cy + 12, 13, '#ffe7a8');
     }
     for (const R of BOSS_ROOMS) { g.strokeStyle = '#ff8a3d'; g.lineWidth = 2; g.strokeRect(R.x0 * px, R.y0 * px, (R.x1 - R.x0) * px, (R.y1 - R.y0) * px); }
     for (const v of STAIRS) { g.fillStyle = '#000'; g.fillRect(v.x * px - 4, v.y * px - 4, 12, 12); g.fillStyle = '#f2c94c'; g.fillRect(v.x * px - 2, v.y * px - 2, 8, 8); }

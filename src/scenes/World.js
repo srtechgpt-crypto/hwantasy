@@ -7,6 +7,7 @@ import { buildWorld, TILE, W, H, ICE_W, mapIdAt, regionName, inBossRoom, BOSS_RO
 import { makeRng } from '../domain/rng.js';
 import * as prog from '../domain/progression.js';
 import * as combat from '../domain/combat.js';
+import * as wyrm from '../domain/wyrm.js'; // 38차
 import * as rewards from '../domain/rewards.js';
 import * as inv from '../domain/inventory.js';
 import { bossRemainMs, bossReady, normalizeBossTime, chestRemainMs } from '../domain/boss.js';
@@ -60,6 +61,7 @@ const MON_KEYS = {
   crab: 'm_crab', ember: 'm_ember', stalker: 'm_stalker', boss: 'm_boss',
   wisp: 'm_wisp', skull: 'm_skull', warden: 'm_warden', eye: 'm_eye', lich: 'm_lich',
   frostjelly: 'm_frostjelly', icesprite: 'm_icesprite', frostbeetle: 'm_frostbeetle', blizzsnake: 'm_blizzsnake', drake: 'm_drake', // 21차
+  wyrm: 'm_drake', // 38차(새 그림이 없을 때만)
   minecart: 'm_crab', molefiend: 'm_mouse', bonesoldier: 'm_skull', gravekeeper: 'm_warden', // 32차(새 그림이 없을 때만 쓰는 대신 그림)
   reedturtle: 'm_crab', bladefly: 'm_nightwing', capling: 'm_jelly', sporemoth: 'm_nightwing', // 33차
   frostling: 'm_icesprite', icegolem: 'm_frostbeetle', // 34차
@@ -77,6 +79,7 @@ const BOSS_LOOK = {
   boss: { scale: 2, origin: 0.8, tint: 0xffb0a0, label: '#ffb08a', wake: '폐광 깊은 곳에서 큰울림이 깨어났습니다', awake: '큰울림이 깨어 있다', killed: '큰울림을 쓰러뜨렸다!' },
   lich: { scale: 1.1, origin: 0.83, tint: 0xffffff, label: '#c9a8ff', wake: '성터 깊은 곳에서 망령 기사왕이 깨어났습니다', awake: '기사왕이 깨어 있다', killed: '망령 기사왕을 쓰러뜨렸다!' },
   drake: { scale: 1.15, origin: 0.97, tint: 0xffffff, label: '#9fe8ff', wake: '서리 봉우리 꼭대기에서 서리 용이 깨어났습니다', awake: '서리 용이 깨어 있다', killed: '서리 용을 쓰러뜨렸다!' }, // 21차
+  wyrm: { scale: 1.6, origin: 0.97, tint: 0xffffff, label: '#ffb060', wake: '용암 호수가 끓어오르며 용암 고룡이 깨어났습니다', awake: '고룡이 깨어 있다', killed: '용암 고룡을 쓰러뜨렸다!', reach: 20, bar: 46, under: true, rageTint: 0xffb8a0 }, // 38차
 };
 
 const monDef = (id) => bal.monsters.find((m) => m.id === id);
@@ -174,6 +177,7 @@ export class WorldScene extends Phaser.Scene {
     this.dropSeq = this.dropSeq ?? 0;
     this.autoItem = null;
     this.bosses = {}; // 보스 id → 보스 몬스터(방마다 하나). 방 밖에 있는 시간은 보스마다 b.away
+    this.pools = []; this.poolAt = 0; this.poolG = null; // 38차 용암 웅덩이
     this.slam = null;
     this.bossRoomIn = null; // 지금 들어가 있는 보스 방 id(들어갈 때 한 번만 알림)
     this.bossTick = 0;
@@ -264,7 +268,7 @@ export class WorldScene extends Phaser.Scene {
   // 32차: 카메라는 지금 있는 층(땅 위·지하)만 보여 준다
   setFloor() {
     const f = floorOf(this.knight.y), tx = this.knight.x / TILE;
-    const [a, b] = !f ? [0, ICE_W] : UNDER_PARTS.find(([, end]) => tx < end) ?? UNDER_PARTS.at(-1); // 34차: 아래층은 서로 안 이어진 세 덩어리 — 벽 너머 옆 덩어리가 비치지 않게
+    const [a, b] = !f ? (tx < ICE_W ? [0, ICE_W] : [ICE_W, W]) : /* 38차: 위층도 두 덩어리(옛 땅 | 고룡의 둥지) */ UNDER_PARTS.find(([, end]) => tx < end) ?? UNDER_PARTS.at(-1); // 34차: 아래층은 서로 안 이어진 세 덩어리 — 벽 너머 옆 덩어리가 비치지 않게
     if (f === this.floor && a === this.camLeft) return;
     this.floor = f; this.camLeft = a;
     this.cameras.main.setBounds(a * TILE, f ? H0 * TILE : 0, (b - a) * TILE, (f ? H - H0 : H0) * TILE);
@@ -677,24 +681,29 @@ export class WorldScene extends Phaser.Scene {
       const sprite = art ? this.add.sprite(0, 0, `lk_mon_${id}`, 0).setOrigin(0.5, art.origin) : this.add.sprite(0, 0, MON_KEYS[id], 0).setOrigin(0.5, look.origin).setScale(look.scale);
       const bar = this.add.graphics().setDepth(900);
       const label = this.add.text(0, 0, def.name, { fontFamily: 'Batang, serif', fontSize: '8px', fontStyle: 'bold', color: look.label, stroke: '#14161f', strokeThickness: 3, resolution: 4 }).setOrigin(0.5).setDepth(901);
-      this.bosses[id] = { uid: id, id, def, look, room: R, zone: null, sprite, bar, label, hp: def.hp, alive: false, cd: 0, aggro: false, dir: 'down', hurtAt: -1e9, reach: BOSS_REACH, attacks: 0, away: 0, art, top: art?.top ?? 14, body: art ? art.body ?? 28 : 14, tint: art ? 0xffffff : look.tint, atkAt: -1e9, slamAt: -1e9 };
+      this.bosses[id] = { uid: id, id, def, look, room: R, zone: null, sprite, bar, label, hp: def.hp, alive: false, cd: 0, aggro: false, dir: 'down', hurtAt: -1e9, reach: look.reach ?? BOSS_REACH, attacks: 0, away: 0, art, top: art?.top ?? 14, body: art ? art.body ?? 28 : 14, tint: art ? 0xffffff : look.tint, atkAt: -1e9, slamAt: -1e9 };
       this.monsters.push(this.bosses[id]);
     }
     const b = this.bosses[id];
     const cx = ((R.x0 + R.x1) / 2 + 2) * TILE, cy = ((R.y0 + R.y1) / 2) * TILE;
+    this.calmBoss(b);
     b.sprite.setPosition(cx, cy).setVisible(true).setAlpha(1).setTint(b.tint);
     b.label.setVisible(true);
     b.atkAt = b.slamAt = b.hurtAt = -1e9;
     if (b.art) b.sprite.setFrame(0).setFlipX(true); else b.sprite.play(`${id}_walk_down`);
     b.hp = b.def.hp; b.alive = true; b.aggro = false; b.cd = 0; b.attacks = 0; b.away = 0;
-    if (!this.floor && Math.abs(this.knight.x - cx) < 40 * TILE) hud.log(`<b style="color:#ff9a7a">${look.wake}</b>`);
+    if (!this.floor && Math.abs(this.knight.x - cx) < 40 * TILE && (this.knight.x < ICE_W * TILE) === (cx < ICE_W * TILE)) hud.log(`<b style="color:#ff9a7a">${look.wake}</b>`);
   }
 
   resetBoss(b) {
     if (!b?.alive) return;
     b.hp = b.def.hp; b.attacks = 0; b.aggro = false; b.poison = null; // 28차: 초기화 때 독도
+    this.calmBoss(b);
     this.cancelSlam(b);
   }
+
+  // 38차 용암 고룡: 기술 순서·분노를 처음으로(깨어날 때·초기화 때)
+  calmBoss(b) { b.hits = 0; b.skillN = 0; b.skillFrom = null; b.rage = false; b.tint = b.art ? 0xffffff : b.look.tint; }
 
   // ---------- 매 프레임 ----------
   update(time, deltaMs) {
@@ -726,7 +735,7 @@ export class WorldScene extends Phaser.Scene {
     this.updateStairs(v.active && !!(v.x || v.y)); // 32차
     if (G.pending) return;
     const room = inBossRoom(this.knight.x, this.knight.y);
-    if (G.auto && room) { this.setAuto(false); hud.toast('보스 방에서는 자동 사냥이 꺼집니다. 직접 싸워 주세요', 2600); }
+    if (G.auto && (room || mapIdAt(this.knight.x, this.knight.y) === 'lair')) { this.setAuto(false); hud.toast('보스 방에서는 자동 사냥이 꺼집니다. 직접 싸워 주세요', 2600); } // 38차: 고룡의 둥지는 들어서면 바로
     if ((room?.id ?? null) !== this.bossRoomIn) {
       this.bossRoomIn = room?.id ?? null;
       // 보상이 땅에 떨어질 만큼 가방·창고가 모두 찼으면 들어갈 때 미리 알린다(땅의 것은 60초 뒤 사라짐)
@@ -745,7 +754,7 @@ export class WorldScene extends Phaser.Scene {
       const c = this.cameras.main, w = c.width / 2, h = c.height / 2, b = c.useBounds;
       cullProps(this.look, (b ? c.clampX(this.knight.x - w) : this.knight.x - w) + w, w / c.zoom, (b ? c.clampY(this.knight.y - h) : this.knight.y - h) + h, h / c.zoom);
     }
-    if (this.look) lavaFx(this, this.look, this.region === 'canyon', this.cameras.main.worldView, performance.now()); // 36차
+    if (this.look) lavaFx(this, this.look, this.region === 'canyon' || this.region === 'lair', this.cameras.main.worldView, performance.now()); // 36차
     if (this.look && this.knight.x < (LOOK_END + 2) * TILE) fadeTall(this.look.tall, this.knight.x, this.knight.y);
 
     this.updateMonsters(dt, now);
@@ -753,6 +762,7 @@ export class WorldScene extends Phaser.Scene {
     this.updatePoison(now); // 28차 다크엘프 독
     if (G.pending) return;
     this.updateSlam(now);
+    this.updatePools(now); // 38차
     this.updateCasting();
     if (G.pending) return;
     this.updateSkillFx(now);
@@ -899,10 +909,10 @@ export class WorldScene extends Phaser.Scene {
   regionAdvice(r) {
     const name = regionName(r), lv = G.save.player.level;
     const map = bal.maps.find((x) => x.id === r);
-    if (!map || inBossRoom(this.knight.x, this.knight.y)) return name;
+    if (!map?.recommendedLevel || inBossRoom(this.knight.x, this.knight.y)) return name;
     const rec = map.recommendedLevel;
     if (lv > rec.max + 1) {
-      const better = bal.maps.find((x) => lv >= x.recommendedLevel.min && lv <= x.recommendedLevel.max);
+      const better = bal.maps.find((x) => x.recommendedLevel && lv >= x.recommendedLevel.min && lv <= x.recommendedLevel.max);
       if (better && better.id !== r) return `${name} · 권장 Lv ${rec.min}~${rec.max} — ${josa(better.name, '으로/로')} 옮기면 더 빨리 성장합니다`;
     }
     if (lv < rec.min - 2) return `${name} · 권장 Lv ${rec.min}~${rec.max} — 아직 위험할 수 있습니다`;
@@ -2140,15 +2150,19 @@ export class WorldScene extends Phaser.Scene {
           continue;
         }
       }
+      if (m.look?.under) { // 38차: 기사가 큰 고룡 뒤에 가리면 고룡이 비침(피할 자리를 볼 수 있게)
+        const hid = this.knight.y < m.sprite.y && m.sprite.y - this.knight.y < 88 && Math.abs(this.knight.x - m.sprite.x) < 52;
+        m.sprite.setAlpha(Phaser.Math.Linear(m.sprite.alpha, hid ? 0.5 : 1, Math.min(1, dt * 8)));
+      }
       const test = (x, y) => this.monsterBlocked(m, x, y);
       let moving = false;
       if (m.def.isBoss) {
         // 보스: 기사가 그 보스의 방 안에 있을 때만 싸운다. 방 밖에 30초(게임 시계) 있으면 체력·공격 횟수 초기화
         if (playerRoom?.id === m.id) { if (!m.aggro) this.snd.sfx('roar'); m.away = 0; m.aggro = true; }
         else {
-          m.aggro = false;
+          m.aggro = false; m.skillFrom = null;
           m.away += dt * 1000;
-          if (m.away >= bal.boss.roomResetMs && (m.hp < m.def.hp || m.attacks)) this.resetBoss(m);
+          if (m.away >= bal.boss.roomResetMs && (m.hp < m.def.hp || m.attacks || m.hits || m.skillN)) this.resetBoss(m); // 38차 ⑦ #2: 고룡은 기술 차례도
         }
       } else {
         if (!m.aggro && AGGRESSIVE.has(m.id) && d < AGGRO && !inTown && !playerInRoom) m.aggro = true;
@@ -2156,13 +2170,16 @@ export class WorldScene extends Phaser.Scene {
       }
       const range = MON_RANGE + (m.reach || 0);
       if (m.aggro) {
-        const sp = (m.def.isBoss ? MON_SPEED : MON_SPEED * 1.4) * slow;
-        if (d > range) { moving = this.moveBy(m.sprite, (dx / d) * sp * dt, (dy / d) * sp * dt, test); m.dir = dirOf(dx, dy); }
+        const W = m.id === 'wyrm' ? bal.wyrm : null; // 38차 용암 고룡만 제 기술을 씀
+        const sp = (m.def.isBoss ? MON_SPEED * (W?.speed ?? 1) : MON_SPEED * 1.4) * slow;
+        if (W && this.wyrmTurn(m, W, now, d <= range)) m.dir = dirOf(dx, dy); // 기술을 준비하는 동안은 제자리
+        else if (d > range) { moving = this.moveBy(m.sprite, (dx / d) * sp * dt, (dy / d) * sp * dt, test); m.dir = dirOf(dx, dy); }
         else if (m.cd <= 0 && !(m.def.isBoss && this.slam?.b === m)) {
           m.cd = bal.combat.monsterAttackMs / 1000;
           m.dir = dirOf(dx, dy);
           m.atkAt = now; // 29차 공격 동작(보기만) — 30차: 기사가 무적이어도 동작은 보임
-          if (m.def.isBoss && ++m.attacks % bal.boss.slamEvery === 0) { this.startSlam(m); m.cd += bal.boss.slamWarnMs / 1000; }
+          if (W) m.hits++;
+          if (!W && m.def.isBoss && ++m.attacks % bal.boss.slamEvery === 0) { this.startSlam(m); m.cd += bal.boss.slamWarnMs / 1000; }
           else if (now >= this.invulnUntil) {
             // 9차: 막기(켜져 있으면 막기 확률) · 아머+불굴 감소 · 반격(살아 있을 때만)
             const blockPct = now < this.blockUntil ? this.sk('block').blockPct : 0;
@@ -2194,7 +2211,7 @@ export class WorldScene extends Phaser.Scene {
       if (m.art) { // 29차: 오른쪽을 보는 그림 한 벌 → 좌우로 뒤집음
         const look = m.aggro ? dx : m.vx;
         if (Math.abs(look) > (m.aggro ? 2 : 0.05)) m.sprite.setFlipX(look < 0);
-        m.sprite.setFrame(m.def.isBoss ? bossPose({ now, atkAt: m.atkAt, slamAt: m.slamAt, warn: bal.boss.slamWarnMs, moving }) : monPose({ now, atkAt: m.atkAt, hurtAt: m.hurtAt, moving, seed: m.seed }));
+        m.sprite.setFrame(m.def.isBoss ? bossPose({ now, atkAt: m.atkAt, slamAt: m.slamAt, warn: m.warn ?? bal.boss.slamWarnMs, moving, breath: m.breath }) : monPose({ now, atkAt: m.atkAt, hurtAt: m.hurtAt, moving, seed: m.seed }));
       } else if (moving) m.sprite.play(`${m.id}_walk_${m.dir}`, true);
       else { m.sprite.anims.stop(); m.sprite.setFrame(DIRS.indexOf(m.dir)); }
       m.sprite.setDepth(10 + m.sprite.y / 1000);
@@ -2207,8 +2224,8 @@ export class WorldScene extends Phaser.Scene {
   drawBar(m) {
     m.bar.clear();
     if (m.def.isBoss) {
-      const w = 30, x = m.sprite.x - w / 2, y = m.sprite.y - (m.art ? m.top + 6 : 30);
-      m.label.setPosition(m.sprite.x, y - 6);
+      const w = m.look.bar ?? 30, x = m.sprite.x - w / 2, y = m.look.under ? m.sprite.y + 12 : m.sprite.y - (m.art ? m.top + 6 : 30); // 38차: 고룡은 커서 머리 위는 화면 밖 → 발밑에
+      m.label.setPosition(m.sprite.x, m.look.under ? y + 9 : y - 6);
       m.bar.fillStyle(0x000000, 0.75).fillRect(x - 1, y - 1, w + 2, 4);
       m.bar.fillStyle(0xd8402f, 1).fillRect(x, y, w * Math.max(0, m.hp / m.def.hp), 2);
       return;
@@ -2229,31 +2246,116 @@ export class WorldScene extends Phaser.Scene {
     this.floatText(b.sprite.x, b.sprite.y - (b.art ? b.top + 24 : 40), '쿠웅…!', '#ff9a7a', 900);
   }
 
+  // ---------- 38차 용암 고룡: 분출·숨결·발구르기(계산은 domain/wyrm.js). 예고는 땅 울림과 같은 자리(this.slam) 하나만 씀 ----------
+  // 돌려주는 값: 기술을 준비하는 중이면 true(움직이지도 물지도 않음)
+  wyrmTurn(m, W, now, near) {
+    if (!m.rage && wyrm.raging(m.hp, m.def.hp, W)) {
+      m.rage = true; m.tint = m.look.rageTint;
+      this.snd.sfx('roar'); if (!this.prefs?.calm) this.cameras.main.shake(350, 0.006);
+      this.floatText(m.sprite.x, m.sprite.y - 84, '고룡이 분노했다!', '#ff5a3a', 1800);
+      hud.log('<b style="color:#ff7a4a">용암 고룡이 분노해 더 자주 불을 뿜습니다</b>');
+    }
+    if (this.slam) return this.slam.b === m;
+    m.skillFrom ??= now;
+    if ((near && m.cd > 0) || !wyrm.skillDue({ hits: m.hits, sinceMs: now - m.skillFrom, near, rage: m.rage }, W)) return false;
+    const kind = wyrm.nextSkill(m.skillN++, W), warn = wyrm.warnMs(kind, m.rage, W), R = m.room;
+    const inside = (x, y) => inBossRoom(x, y) === R && !this.blocked(x, y);
+    const shape = wyrm.makeShape(kind, m.sprite, this.knight, { rage: m.rage, W, tile: TILE, inside, rand: Math.random });
+    m.hits = 0; m.warn = warn; m.breath = kind === 'breath'; m.slamAt = now; m.skillFrom = now + warn; m.cd = (warn + bal.combat.monsterAttackMs / 2) / 1000;
+    this.slam = { b: m, shape, mult: W.skills[kind].mult, pct: W.skills[kind].pct, warn, at: now + warn, x: m.sprite.x, y: m.sprite.y, g: this.add.graphics().setDepth(8) };
+    this.floatText(m.sprite.x, m.sprite.y - 70, `${W.skills[kind].name}!`, '#ffb060', warn);
+    return true;
+  }
+
+  drawShape(g, s, k) {
+    g.clear(); g.fillStyle(0xff4a14, 0.34 + 0.3 * k); g.lineStyle(2, 0xffd070, 1); // 밤에도 또렷하게
+    if (s.circles) for (const c of s.circles) { g.fillCircle(c.x, c.y, c.r); g.strokeCircle(c.x, c.y, c.r * k); g.strokeCircle(c.x, c.y, c.r); }
+    else for (const len of [s.len, s.len * k]) { g.beginPath(); g.slice(s.x, s.y, len, s.a - s.half, s.a + s.half, false); if (len === s.len) g.fillPath(); g.strokePath(); }
+  }
+
+  // 불덩이 하나: 튀어 올랐다 사라지는 빛
+  flame(x, y, dx, dy, size, ms, delay = 0) {
+    if (!this.textures.exists('lk_glow')) { if (!delay) this.smoke(x, y, size * 1.4); return; }
+    const f = this.add.image(x, y, 'lk_glow').setTint([0xffe08a, 0xff9a30, 0xff5a1a][Math.floor(Math.random() * 3)]).setBlendMode('ADD').setDepth(951).setScale(size * 0.5).setAlpha(delay ? 0 : 1);
+    this.tweens.add({ targets: f, x: x + dx, y: y + dy, scale: size, alpha: { from: 1, to: 0 }, delay, duration: ms, ease: 'Quad.easeOut', onComplete: () => f.destroy() });
+  }
+
+  shapeBurst(s) {
+    if (s.circles) for (const c of s.circles) {
+      const n = s.kind === 'stomp' ? 16 : 5;
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, r = s.kind === 'stomp' ? c.r * 0.85 : c.r * 0.4; this.flame(c.x + Math.cos(a) * r * 0.5, c.y + Math.sin(a) * r * 0.5, Math.cos(a) * r, Math.sin(a) * r - (s.kind === 'stomp' ? 4 : 26), 0.8, 480 + i * 12); }
+      this.smoke(c.x, c.y - 4, 0.9);
+    } else for (let i = 0; i < 26; i++) {
+      const a = s.a + (Math.random() * 2 - 1) * s.half * 0.85, r = s.len * (0.55 + Math.random() * 0.4);
+      this.flame(s.x + Math.cos(s.a) * 14, s.y + Math.sin(s.a) * 14 - 10, Math.cos(a) * r, Math.sin(a) * r + 8, 0.7 + Math.random() * 0.7, 420, i * 11);
+    }
+  }
+
+  // 용암 웅덩이: 분출이 터진 자리에 잠깐 남음
+  updatePools(now) {
+    if (!this.pools.length) return;
+    this.pools = this.pools.filter((p) => now < p.until);
+    const g = this.poolG ??= this.add.graphics().setDepth(7);
+    g.clear();
+    if (!this.pools.length) return;
+    for (const p of this.pools) {
+      const left = Math.min(1, (p.until - now) / 700), beat = 0.08 * Math.sin(now / 160 + p.x);
+      g.fillStyle(0x7a1c0a, 0.75 * left).fillCircle(p.x, p.y, p.r); g.fillStyle(0xff6a1c, 0.8 * left).fillCircle(p.x, p.y, p.r * (0.84 + beat * 0.5)); g.fillStyle(0xffc84a, 0.85 * left).fillCircle(p.x - 2, p.y - 1, p.r * (0.42 + beat));
+    }
+    if (now < this.poolAt || now < this.invulnUntil || G.pending || !wyrm.inPool(this.pools, this.knight.x, this.knight.y, now)) return;
+    this.poolAt = now + bal.wyrm.pool.tickMs;
+    this.hurtPlayer(wyrm.poolDamage(this.stats().maxHp, bal.wyrm), '#ff8a3a');
+  }
+
   updateSlam(now) {
     const s = this.slam;
     if (!s) return;
+    if (s.shape) { this.updateWyrmSkill(s, now); return; } // 38차
     const left = Math.max(0, s.at - now), k = 1 - left / bal.boss.slamWarnMs;
     s.g.clear();
     s.g.fillStyle(0xd8402f, 0.18 + 0.25 * k).fillCircle(s.x, s.y, s.r);
     s.g.lineStyle(1, 0xff7a5a, 0.9).strokeCircle(s.x, s.y, s.r * k);
     s.g.lineStyle(1, 0xff7a5a, 0.6).strokeCircle(s.x, s.y, s.r);
     if (left > 0) return;
-    this.cancelSlam();
+    this.endSlam();
     this.snd.sfx('slam');
     this.cameras.main.shake(220, 0.008);
     this.smoke(s.x, s.y - 4, 1.2);
     if (s.b.art) for (let i = 0; i < 7; i++) this.smoke(s.x + Math.cos(i * 0.9) * s.r * 0.72, s.y + Math.sin(i * 0.9) * s.r * 0.72, 0.8); // 30차 내려친 자리 전체로 먼지
     if (Math.hypot(this.knight.x - s.x, this.knight.y - s.y) > s.r) { this.floatText(this.knight.x, this.knight.y - 18, '피했다!', '#9fe08a'); return; }
+    this.slamHit(s, bal.boss.slamMult, now);
+  }
+
+  updateWyrmSkill(s, now) {
+    const left = Math.max(0, s.at - now);
+    this.drawShape(s.g, s.shape, 1 - left / s.warn);
+    if (left > 0) return;
+    this.endSlam();
+    this.snd.sfx('slam'); if (s.shape.kind === 'breath') this.snd.sfx('roar', 0.7);
+    if (!this.prefs?.calm) this.cameras.main.shake(220, 0.007);
+    this.shapeBurst(s.shape);
+    this.pools.push(...wyrm.poolsOf(s.shape, now, bal.wyrm)); this.poolAt = Math.max(this.poolAt, now + bal.wyrm.pool.tickMs); // 터진 순간의 피해와 겹치지 않게 첫 피해는 한 박자 뒤
+    if (!wyrm.inShape(s.shape, this.knight.x, this.knight.y)) { this.floatText(this.knight.x, this.knight.y - 18, '피했다!', '#9fe08a'); return; }
+    this.slamHit(s, s.mult, now, wyrm.heatDamage(this.stats().maxHp, s.pct, this.incomingReduce(now)));
+  }
+
+  slamHit(s, mult, now, extra = 0) {
     if (now < this.invulnUntil) return;
     const base = combat.monsterAttack(s.b.def, this.stats(), G.save.player.level, () => 0, bal, { reduce: this.incomingReduce(now), noEvade: true }).dmg; // 땅 울림은 막을 수 없음(28차: 회피도 없음 — 거리로만 피함)
-    const dmg = Math.max(1, Math.floor(base * bal.boss.slamMult));
+    const dmg = Math.max(1, Math.floor(base * mult)) + extra;
     // ⑦ #2: 땅 울림도 살아남으면 반격(막기는 안 됨)
     if (!this.hurtPlayer(dmg, '#ff3b2f') && now < this.counterUntil && s.b.alive) this.counterHit(s.b, { hit: true, dmg });
   }
 
   // owner를 주면 그 보스의 울림만 취소(다른 보스의 초기화·처치가 진행 중인 울림을 지우지 않게)
   cancelSlam(owner) {
+    if (!owner || owner.id === 'wyrm') { this.pools = []; this.poolAt = 0; this.poolG?.clear(); } // 38차: 웅덩이는 고룡 것뿐
     if (!this.slam || (owner && this.slam.b !== owner)) return;
+    this.endSlam();
+  }
+
+  // 예고만 끝냄(웅덩이는 남음)
+  endSlam() {
     if (this.gt < this.slam.at) this.slam.b.slamAt = -1e9; // 판정 전에 끊겼을 때만 동작도 취소(판정 뒤에는 내려친 칸을 마저 보임)
     this.slam.g.destroy(); this.slam = null;
   }
