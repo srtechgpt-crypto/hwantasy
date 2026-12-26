@@ -161,6 +161,7 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .wicon { width: 28px; height: 28px; image-rendering: pixelated; }
 .tabs { display: flex; gap: 4px; flex: 1; }
 .tab { min-height: 34px; padding: 4px 14px; border-radius: 6px 6px 0 0; background: rgba(0,0,0,.3); border: 1px solid var(--line); border-bottom: 0; font-size: 14px; color: var(--muted); }
+.tabs:has(> .tab:nth-child(11)) .tab { white-space: nowrap; padding: 4px 7px; font-size: 13px; } /* 34차: 지도 탭 12개가 두 줄로 꺾이지 않게 */
 .tab.on { background: rgba(224,166,62,.22); color: var(--parch); border-color: var(--gold); }
 .close { min-height: 36px; margin-left: auto; }
 .wbody { overflow: auto; padding: 8px 10px; -webkit-overflow-scrolling: touch; touch-action: pan-y; }

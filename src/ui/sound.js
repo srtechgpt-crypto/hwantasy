@@ -4,7 +4,7 @@ const SFX = ['swing', 'hit', 'crit', 'hurt', 'die', 'coin', 'item', 'level', 'po
 const VOL = { swing: 0.28, hit: 0.5, crit: 0.65, hurt: 0.5, die: 0.4, coin: 0.32, item: 0.4, level: 0.6, potion: 0.42, arrow: 0.4, magic: 0.36, skill: 0.55, slam: 0.75, roar: 0.6 };
 const MUSIC_VOL = 0.3, GAP_MS = 45;
 // 30차: 지금 틀 곡. 보스 방 안에서 그 보스가 살아 있을 때만 보스 곡, 31차: 성터·서리도 제 곡
-export const musicFor = (region, bossAlive) => (bossAlive ? 'boss' : ['town', 'field', 'forest', 'ruin', 'frost', 'shaft', 'crypt', 'lake', 'glen'].includes(region) ? region : 'mine');
+export const musicFor = (region, bossAlive) => (bossAlive ? 'boss' : ['town', 'field', 'forest', 'ruin', 'frost', 'shaft', 'crypt', 'lake', 'glen', 'icecave'].includes(region) ? region : 'mine');
 
 export function createSound(prefs, { win = window, doc = document } = {}) {
   const AC = win.AudioContext || win.webkitAudioContext;

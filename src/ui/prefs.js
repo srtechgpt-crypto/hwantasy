@@ -6,7 +6,7 @@ const KEY = 'hwantasy.ui';
 // 17차: fav = 즐겨찾기 사냥터 입구(id) 또는 null
 // 29차: music·sfx = 배경음악·효과음(처음엔 켜짐)
 const DEFAULTS = { music: true, sfx: true, zoom: 0, mini: true, page: 0, calm: false, cycle: false, fav: null };
-const FAVS = ['field', 'forest', 'mine', 'ruin', 'frost', 'shaft', 'crypt', 'lake', 'glen']; // 21·32·33차
+const FAVS = ['field', 'forest', 'mine', 'ruin', 'frost', 'shaft', 'crypt', 'lake', 'glen', 'icecave']; // 21·32·33·34차
 
 export function loadPrefs() {
   try {

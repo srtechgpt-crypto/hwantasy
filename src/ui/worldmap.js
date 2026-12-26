@@ -3,7 +3,7 @@
 import bal from '../../data/balance.js';
 import { REGIONS, ZONES, NPCS, BOSS_ROOMS, TELEPORTS, TILE, STAIRS, CHESTS, regionAtTile, regionName } from '../../data/maps.js';
 
-const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72' }; // 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
+const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72', icecave: '#5f86ad' }; // 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
 const WATER = 6 * 28 + 23, WATER_COLOR = '#2f6c9c'; // 물은 막힌 칸이지만 파랗게
 const WALL = 'rgba(12,14,22,0.85)';
 const FONT = "bold %dpx system-ui, 'Malgun Gothic', sans-serif";
@@ -120,7 +120,8 @@ export function drawWorldMap(canvas, { view, wmap, knight, bossState }) {
   // 32차: 계단(노랑)·보물 상자
   for (const v of STAIRS.filter((v) => regionAtTile(v.x, v.y).id === r.id)) {
     g.fillStyle = '#000'; g.fillRect(X(v.x) - 4, Y(v.y) - 4, px + 8, px + 8); g.fillStyle = '#f2c94c'; g.fillRect(X(v.x) - 1, Y(v.y) - 1, px + 2, px + 2);
-    label(g, `계단 → ${regionName(regionAtTile(v.to.x, v.to.y).id)}`, X(v.x) + px / 2, Y(v.y) - 14, 14, '#f2c94c');
+    const near = X(v.x) < 190 && Y(v.y) < 60; // 34차: 왼쪽 위 지역 이름과 겹치면 계단 오른쪽에
+    label(g, `계단 → ${regionName(regionAtTile(v.to.x, v.to.y).id)}`, near ? X(v.x) + px + 6 : X(v.x) + px / 2, near ? Y(v.y) + px / 2 : Y(v.y) - 14, 14, '#f2c94c', near ? 'left' : 'center');
   }
   for (const v of CHESTS.filter((v) => v.map === r.id)) label(g, '보물', X(v.x) + px / 2, Y(v.y) + px / 2, 13, '#ffd070');
   // 마을 사람
