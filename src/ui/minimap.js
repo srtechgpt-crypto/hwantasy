@@ -2,11 +2,11 @@
 // 바닥(벽·땅·출구·보스 방)은 지역이 바뀔 때 따로 만든 그림에 한 번 그리고,
 // 점(나·몬스터·마을 사람)은 그 바닥 그림을 복사한 위에 다시 그린다(잔상 없음).
 const PX = 2;
-const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0' }; // 21차 서리 봉우리
+const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670' }; // 21차 서리 봉우리, 32차 지하
 const WALL = 'rgba(12,14,22,0.85)';
 
 // 7차: 누르면 큰 지도(onTap). 숨기기·보이기는 큰 지도 창의 버튼이 setOpen으로 한다(숨기면 상자 전체가 사라짐)
-export function createMinimap({ root, wmap, regions, npcs, bossRooms = [], tile, onTap }) {
+export function createMinimap({ root, wmap, regions, npcs, bossRooms = [], stairs = [], tile, onTap }) {
   const box = document.createElement('div');
   box.className = 'minimap';
   box.setAttribute('role', 'button');
@@ -44,26 +44,27 @@ export function createMinimap({ root, wmap, regions, npcs, bossRooms = [], tile,
     const r = regions.find((x) => x.id === id);
     if (!r || region === r) return;
     region = r;
-    const w = (r.x1 - r.x0) * PX, h = wmap.solid.length * PX;
+    const w = (r.x1 - r.x0) * PX, h = (r.y1 - r.y0) * PX;
     base.width = canvas.width = w; base.height = canvas.height = h;
     resize();
     bctx.fillStyle = GROUND[r.id] ?? '#555';
     bctx.fillRect(0, 0, w, h);
     bctx.fillStyle = WALL;
-    for (let y = 0; y < wmap.solid.length; y++) {
-      for (let x = r.x0; x < r.x1; x++) if (wmap.solid[y][x]) bctx.fillRect((x - r.x0) * PX, y * PX, PX, PX);
+    for (let y = r.y0; y < r.y1; y++) {
+      for (let x = r.x0; x < r.x1; x++) if (wmap.solid[y][x]) bctx.fillRect((x - r.x0) * PX, (y - r.y0) * PX, PX, PX);
     }
     // 다른 지역으로 나가는 길(지역 가장자리의 걸을 수 있는 칸) — 노란색
     bctx.fillStyle = '#f2c94c';
-    for (let y = 0; y < wmap.solid.length; y++) {
-      if (r.x0 > 0 && !wmap.solid[y][r.x0]) bctx.fillRect(0, y * PX, PX, PX);
-      if (r.x1 < wmap.solid[0].length && !wmap.solid[y][r.x1 - 1]) bctx.fillRect(w - PX, y * PX, PX, PX);
+    for (let y = r.y0; y < r.y1; y++) {
+      if (r.x0 > 0 && !wmap.solid[y][r.x0]) bctx.fillRect(0, (y - r.y0) * PX, PX, PX);
+      if (r.x1 < wmap.solid[0].length && !wmap.solid[y][r.x1 - 1]) bctx.fillRect(w - PX, (y - r.y0) * PX, PX, PX);
     }
+    for (const v of stairs) if (v.x >= r.x0 && v.x < r.x1 && v.y >= r.y0 && v.y < r.y1) bctx.fillRect((v.x - r.x0) * PX - 2, (v.y - r.y0) * PX - 2, 6, 6); // 32차 계단
     // 이 지역 안의 보스 방(4차: 방이 여러 개) — 주황 테두리
     for (const R of bossRooms) {
-      if (R.x0 < r.x0 || R.x1 > r.x1) continue;
+      if (R.x0 < r.x0 || R.x1 > r.x1 || R.y0 < r.y0 || R.y1 > r.y1) continue;
       bctx.strokeStyle = '#ff8a3d'; bctx.lineWidth = 1;
-      bctx.strokeRect((R.x0 - r.x0) * PX + 0.5, R.y0 * PX + 0.5, (R.x1 - R.x0) * PX - 1, (R.y1 - R.y0) * PX - 1);
+      bctx.strokeRect((R.x0 - r.x0) * PX + 0.5, (R.y0 - r.y0) * PX + 0.5, (R.x1 - R.x0) * PX - 1, (R.y1 - R.y0) * PX - 1);
     }
   }
 
@@ -78,8 +79,8 @@ export function createMinimap({ root, wmap, regions, npcs, bossRooms = [], tile,
     if (!open || !region) return;
     ctx.drawImage(base, 0, 0);
     const dot = (px, py, color, size = 3) => {
-      const tx = px / tile - region.x0, ty = py / tile;
-      if (tx < 0 || tx >= region.x1 - region.x0) return;
+      const tx = px / tile - region.x0, ty = py / tile - region.y0;
+      if (tx < 0 || tx >= region.x1 - region.x0 || ty < 0 || ty >= region.y1 - region.y0) return;
       ctx.fillStyle = color;
       ctx.fillRect(Math.round(tx * PX - size / 2), Math.round(ty * PX - size / 2), size, size);
     };

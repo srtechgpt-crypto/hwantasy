@@ -36,7 +36,8 @@ import { balForSave, classBal, canWield, isClassId, CLASS_SINCE } from './classe
 // 19 = 2026-10-24 27차: 직업 마법사(hero.cls 'wizard')·지팡이(p27). 모양은 v18 그대로 — 옛 앱이 마법사 기록을 '손상'으로 읽지 않게 번호만 올림.
 //      18 → 19는 v18 규칙(no27: 지팡이·마법사 없음)으로 검사한 뒤 버전만
 // 20 = 2026-10-24 28차: 직업 다크엘프(hero.cls 'darkelf')·크로우·이도류(p28). 모양은 v19 그대로. 19 → 20은 v19 규칙(no28)으로 검사한 뒤 버전만
-export const SAVE_VERSION = 20;
+// 21 = 2026-12-25 32차: 지하 지역(shaft·crypt)·새 몬스터(p32)·save.chests(상자 연 시각). 20 → 21은 v20 규칙(no32)으로 검사한 뒤 chests {}만 더한다
+export const SAVE_VERSION = 21;
 const KEYS = ['hwantasy.A', 'hwantasy.B'];
 export const V1_BACKUP_KEY = 'hwantasy.v1backup';
 export const V2_BACKUP_KEY = 'hwantasy.v2backup';
@@ -55,9 +56,10 @@ export const V14_BACKUP_KEY = 'hwantasy.v14backup';
 export const V15_BACKUP_KEY = 'hwantasy.v15backup';
 export const V16_BACKUP_KEY = 'hwantasy.v16backup';
 export const V19_BACKUP_KEY = 'hwantasy.v19backup'; // 28차
+export const V20_BACKUP_KEY = 'hwantasy.v20backup'; // 32차
 export const V18_BACKUP_KEY = 'hwantasy.v18backup'; // 27차
 export const V17_BACKUP_KEY = 'hwantasy.v17backup'; // 26차 ⑤ #4: 저장 구조가 크게 바뀌므로 v16·v17 원문도 보관해야만 덮어쓴다
-const BACKUP_KEYS = { 1: V1_BACKUP_KEY, 2: V2_BACKUP_KEY, 3: V3_BACKUP_KEY, 4: V4_BACKUP_KEY, 5: V5_BACKUP_KEY, 6: V6_BACKUP_KEY, 7: V7_BACKUP_KEY, 8: V8_BACKUP_KEY, 9: V9_BACKUP_KEY, 10: V10_BACKUP_KEY, 11: V11_BACKUP_KEY, 12: V12_BACKUP_KEY, 13: V13_BACKUP_KEY, 14: V14_BACKUP_KEY, 15: V15_BACKUP_KEY, 16: V16_BACKUP_KEY, 17: V17_BACKUP_KEY, 18: V18_BACKUP_KEY, 19: V19_BACKUP_KEY };
+const BACKUP_KEYS = { 1: V1_BACKUP_KEY, 2: V2_BACKUP_KEY, 3: V3_BACKUP_KEY, 4: V4_BACKUP_KEY, 5: V5_BACKUP_KEY, 6: V6_BACKUP_KEY, 7: V7_BACKUP_KEY, 8: V8_BACKUP_KEY, 9: V9_BACKUP_KEY, 10: V10_BACKUP_KEY, 11: V11_BACKUP_KEY, 12: V12_BACKUP_KEY, 13: V13_BACKUP_KEY, 14: V14_BACKUP_KEY, 15: V15_BACKUP_KEY, 16: V16_BACKUP_KEY, 17: V17_BACKUP_KEY, 18: V18_BACKUP_KEY, 19: V19_BACKUP_KEY, 20: V20_BACKUP_KEY };
 // v3 보스 키(고정). 보스를 더 늘리면 버전을 올리고 변환을 추가한다
 export const V3_BOSSES = ['boss', 'lich'];
 export const V15_BOSSES = ['boss', 'lich', 'drake']; // 21차
@@ -196,8 +198,20 @@ export const no28 = b => {
   if (b.classes?.darkelf) { const { darkelf: _darkelf, ...classes } = b.classes; out.classes = classes; }
   return out;
 };
+// 32차: v20 이하 규칙 = 지하 지역·몬스터·칭호·목표 수·상자 없음(여러 번 써도 같음)
+export const no32 = b => {
+  if (!b.monsters.some(m => m.p32) && !b.chest) return b;
+  const gone = new Set(b.monsters.filter(m => m.p32).map(m => m.id)), { chest: _chest, ...rest } = b;
+  const out = { ...rest, monsters: b.monsters.filter(m => !m.p32), maps: b.maps.filter(m => !m.p32) };
+  if (b.teleport) out.teleport = b.teleport.filter(t => !t.p32);
+  if (b.titles) out.titles = b.titles.filter(t => t.kind !== 'kills' || !gone.has(t.mon));
+  if (b.quest) { const { shaft: _s, crypt: _c, ...count } = b.quest.count; out.quest = { ...b.quest, count }; }
+  return out;
+};
 export const balFor = (bal, version) => {
   bal = bal?.classBase ?? bal; // ⑤ #8: 직업 보기를 넘겨도 원래 밸런스에서 고른다
+  if (version === 21) return bal;
+  bal = no32(bal); // 32차: 20 이하는 모두 지하 없음
   if (version === 20) return bal;
   bal = no28(bal); // 28차: 19 이하는 모두 크로우·이도류·다크엘프 없음
   if (version === 19) return bal;
@@ -222,6 +236,7 @@ export function newGame(bal, opts = {}) {
     version: SAVE_VERSION, seq: 0, savedAt: 0, warehouse: [], wgold: 0, roster: [],
     rates: { exp: 1, drop: 1, gold: 1, enchant: 1 },
     bosses: Object.fromEntries(V15_BOSSES.map(id => [id, null])), nextUid: 1,
+    chests: {}, // 32차
     gifts: (bal.gifts ?? []).map(g => g.id), // 23차: 새 계정은 지금 있는 선물을 받지 않는다
   };
   const ch = newCharFields(save, opts.cls ?? 'knight', opts.name ?? '기사', 1, bal);
@@ -282,6 +297,8 @@ function validGifts(list, bal) {
   const known = new Set((bal.gifts ?? []).map(g => g.id));
   return Array.isArray(list) && list.every(id => typeof id === 'string' && known.has(id)) && new Set(list).size === list.length;
 }
+// 32차: { 상자 id: 연 시각(ms) } — 아는 상자만
+const validChests = (c, bal) => isRecord(c) && Object.getPrototypeOf(c) === Object.prototype && Object.entries(c).every(([id, at]) => (bal.chest?.ids ?? []).includes(id) && integer(at, 1));
 function validRestock(r, bal) {
   if (!isRecord(r) || Object.getPrototypeOf(r) !== Object.prototype) return false;
   const keys = Object.keys(r);
@@ -301,6 +318,7 @@ const validHero = (h, version) => isRecord(h) && Object.getPrototypeOf(h) === Ob
 export function validate(save, bal, version = SAVE_VERSION) {
   bal = bal?.classBase ?? bal;
   if (version < 18 || !isRecord(save) || save.version !== version) return validateOne(save, bal, version); // 27차: v18·v19 모두 계정 검사
+  if (version < 21) bal = no32(bal); // 32차
   if (version < 20) bal = no28(bal); // 28차
   if (version < 19) bal = no27(bal);
   const errors = [], bad = message => errors.push(message);
@@ -332,6 +350,7 @@ export function validate(save, bal, version = SAVE_VERSION) {
   return { ok: errors.length === 0, errors };
 }
 function validateOne(save, bal, version) {
+  if (version < 21 && Array.isArray(bal?.monsters) && Array.isArray(bal.maps)) bal = no32(bal); // 32차 ⑤ #2
   // 21차 ⑤ #5: 옛 버전을 지금 밸런스로 넘겨도 21차 것(최대 50·서리·p21)은 받지 않게(no21은 여러 번 써도 같음)
   if (version < 15 && isRecord(bal?.progression) && Array.isArray(bal.monsters)) bal = no21(bal); // ⑦ #1: 최대 레벨과 상관없이 늘 적용
   if (version < 16 && Array.isArray(bal?.weapons) && Array.isArray(bal.monsters)) bal = no23(bal); // 23차: 같은 방식
@@ -431,6 +450,7 @@ function validateOne(save, bal, version) {
   if ('loadouts' in save && (version < 14 || !validLoadouts(save.loadouts, slots))) bad('장비 세트 기록이 올바르지 않습니다');
   // 23차 선물(v16부터 꼭 있음 — ⑤ #1): 받은 선물 id 목록, 알려진 id만·중복 없음. 선물 id는 bal.gifts에서 지우지 않는다(⑤ #4)
   if (version >= 16 ? !validGifts(save.gifts, bal) : 'gifts' in save) bad('선물 기록이 올바르지 않습니다');
+  if (version >= 21 ? !validChests(save.chests, bal) : 'chests' in save) bad('보물 상자 기록이 올바르지 않습니다'); // 32차
   // 15차(선택 필드, v11만): 엘릭서·경험치 복구·마법인형
   if (isRecord(p) && 'elixir' in p && (version < 11 || !validElixir(p.elixir, bal))) bad('엘릭서 기록이 올바르지 않습니다');
   if ('recover' in save && (version < 11 || !validRecover(save.recover))) bad('경험치 복구 기록이 올바르지 않습니다');
@@ -674,16 +694,24 @@ function v19to20(save, bal) {
   next.version = 20;
   return next;
 }
-// 25차: 모든 경로가 마지막에 v16→17을 지난다(v16까지는 23차 경로 그대로). 26차: 그 뒤 v17→18
+// 20→21(32차): v20 규칙(지하 없음)으로 검사한 뒤 상자 기록 {}만 더한다
+function v20to21(save, bal) {
+  const check = validate(save, balFor(bal, 20), 20);
+  if (!check.ok) throw new TypeError(`버전 20 저장 검사 실패: ${check.errors.join('; ')}`);
+  const next = clone(save);
+  next.version = 21;
+  next.chests = {};
+  return next;
+}
+// 16부터는 한 단계씩 차례로(32차: 모든 옛 경로가 끝까지 이어지게 — ⑤ #2). 15 이하는 먼저 16까지
+const STEPS = { 16: v16to17, 17: v17to18, 18: v18to19, 19: v19to20, 20: v20to21 };
 export function migrate(save, bal = defaultBalance) {
   if (!isRecord(save)) throw new TypeError('지원하지 않는 저장 버전입니다');
   bal = bal?.classBase ?? bal;
   if (save.version === SAVE_VERSION) return clone(save);
-  if (save.version === 19) return v19to20(save, bal);
-  if (save.version === 18) return v19to20(v18to19(save, bal), bal);
-  if (save.version === 17) return v19to20(v18to19(v17to18(save, bal), bal), bal);
-  if (save.version === 16) return v19to20(v18to19(v17to18(v16to17(save, bal), bal), bal), bal);
-  return v19to20(v18to19(v17to18(v16to17(migrateTo16(save, bal), bal), bal), bal), bal);
+  let next = Object.hasOwn(STEPS, save.version) ? save : migrateTo16(save, bal);
+  while (next.version !== SAVE_VERSION) next = STEPS[next.version](next, bal);
+  return next;
 }
 function migrateTo16(save, bal) {
   if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(save.version)) throw new TypeError('지원하지 않는 저장 버전입니다');

@@ -139,7 +139,7 @@ export function initWindows() {
   function open(kind, opts = {}) {
     if (!G.save || G.pending) return;
     // 지도는 지금 있는 지역 탭으로 연다
-    if (kind === 'map' && !opts.tab && G.scene?.knight) opts = { ...opts, tab: mapIdAt(G.scene.knight.x) };
+    if (kind === 'map' && !opts.tab && G.scene?.knight) opts = { ...opts, tab: mapIdAt(G.scene.knight.x, G.scene.knight.y) };
     cur = { kind, scroll: !!opts.scroll, tab: opts.tab ?? TABS[kind][0][0], pick: null, hbSel: null, sel: null, buyId: null, qty: 1, qtyFresh: true, confirm: null, busy: false, fx: null, junk: null, slot: null, draft: null, confirmReset: false };
     if (kind === 'rates') { cur.orig = { ...G.save.rates }; cur.draft = { ...G.save.rates }; }
     // 13차: 가방은 화면 오른쪽 반쪽에 열고 게임을 멈추지 않는다(자동 사냥 계속). 다른 창은 지금처럼 멈춤
@@ -240,7 +240,7 @@ export function initWindows() {
   function mapTeleBtn() {
     const t = bal.teleport.find((x) => x.id === cur.tab);
     if (!t) return '';
-    const s = G.save, here = { ...s, player: { ...s.player, map: G.scene?.knight ? mapIdAt(G.scene.knight.x) : s.player.map } };
+    const s = G.save, here = { ...s, player: { ...s.player, map: G.scene?.knight ? mapIdAt(G.scene.knight.x, G.scene.knight.y) : s.player.map } };
     const cost = inv.mapTeleportCost(here, t.id, bal);
     const fav = G.scene?.prefs?.fav === t.id;
     return `<button type="button" class="act primary" data-act="maptele" data-id="${t.id}" ${s.player.gold >= cost && !cur.busy ? '' : 'disabled'}>${esc(t.name)}로 순간이동 · ${won(cost)}원</button>
@@ -280,7 +280,7 @@ export function initWindows() {
         const r = canvas.getBoundingClientRect();
         const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
         if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
-        const id = regionAtRatio(fx, sc.wmap);
+        const id = regionAtRatio(fx, fy, sc.wmap);
         if (id) { cur.tab = id; render(); }
       };
     } else {
@@ -289,9 +289,9 @@ export function initWindows() {
       const k = Math.min(1.25, Math.max(0.75, box.clientWidth / canvas.width)); // 마을처럼 좁은 지역은 너무 커지지 않게
       canvas.style.width = `${Math.round(canvas.width * k)}px`;
       const reg = REGIONS.find((x) => x.id === cur.tab);
-      if (reg && me && mapIdAt(me.x) === reg.id) {
+      if (reg && me && mapIdAt(me.x, me.y) === reg.id) {
         box.scrollLeft = ((me.x / 16 - reg.x0) * 12 * k) - box.clientWidth / 2;
-        box.scrollTop = ((me.y / 16) * 12 * k) - box.clientHeight / 2;
+        box.scrollTop = ((me.y / 16 - reg.y0) * 12 * k) - box.clientHeight / 2;
       }
     }
   }
@@ -1752,12 +1752,12 @@ export function initWindows() {
     const id = col.questMapId(G.save, bal), t = id && bal.teleport.find((x) => x.id === id);
     if (!t) return;
     if (cur?.half) close();
-    if (G.scene?.knight && mapIdAt(G.scene.knight.x) === id) { hud.toast(`이미 ${REGIONS.find((r) => r.id === id)?.name ?? t.name}에 있습니다`, 1800); return; }
+    if (G.scene?.knight && mapIdAt(G.scene.knight.x, G.scene.knight.y) === id) { hud.toast(`이미 ${REGIONS.find((r) => r.id === id)?.name ?? t.name}에 있습니다`, 1800); return; }
     goFav(id);
   }
   // ⑤ #3: 메뉴 버튼에 미리 값 표시(지금 위치 기준)
   function favCost(id) {
-    const s = G.save, here = { ...s, player: { ...s.player, map: G.scene?.knight ? mapIdAt(G.scene.knight.x) : s.player.map } };
+    const s = G.save, here = { ...s, player: { ...s.player, map: G.scene?.knight ? mapIdAt(G.scene.knight.x, G.scene.knight.y) : s.player.map } };
     return inv.mapTeleportCost(here, id, bal);
   }
   return { open, close, unbusy, refresh: render, goFav, goQuest, favCost, get isOpen() { return !!cur; } };

@@ -310,12 +310,18 @@ const rows = [
     { pool: HERO_POOLS[5], count: 1, chance: 0.08 }, // 23차 [가정]
     { pool: LEGEND_POOLS[5], count: 1, chance: 0.02 },
   ]],
+  // 32차 지하(p32 = v20 이하 기록에는 없음): 옆 레벨 몬스터 사이 값 [가정]. 드랍은 바로 위층 표 그대로
+  ['minecart', '폭주 광차', 26, 800, 46, 37, 820, 100, 'shaft', false, MINE_DROPS],
+  ['molefiend', '굴착귀', 29, 900, 49, 40, 910, 112, 'shaft', false, MINE_DROPS],
+  ['bonesoldier', '해골 병사', 34, 1200, 65, 55, 1600, 145, 'crypt', false, RUIN_DROPS],
+  ['gravekeeper', '묘지기 망령', 38, 1560, 69, 72, 2850, 182, 'crypt', false, RUIN_DROPS],
 ];
+const P32_MAPS = ['shaft', 'crypt'];
 // 5차(대표님 의견 '돈이 너무 없다'): 일반 몬스터 돈 평균 × 2.5(반올림). 보스는 그대로
 const NORMAL_GOLD_MULT = 2.5;
 const monsters = rows.map(([id, name, level, hp, atk, def, exp, base, mapId, isBoss, drops]) => ({ id, name, level, hp, atk, def, exp, mapId, isBoss, drops, average: isBoss ? base : Math.round(base * NORMAL_GOLD_MULT) }))
   .map(({ id, name, level, hp, atk, def, exp, average, mapId, isBoss, drops }) => ({
-  id, name, level, hp, atk, def, exp, mapId, isBoss,
+  id, name, level, hp, atk, def, exp, mapId, isBoss, ...(P32_MAPS.includes(mapId) ? { p32: true } : {}),
   gold: { min: Math.ceil(average * 0.8), max: 2 * average - Math.ceil(average * 0.8) },
   drops: [
     ...drops.map(drop => (drop.pool ? { ...drop, pool: [...drop.pool] } : { ...drop })),
@@ -347,7 +353,7 @@ const CODEX = [
 // 12차 칭호(하나만 씀): 일반 몬스터마다 I 100·II 500·III 2000마리, 효과는 사냥터 종류별 × 단계. 보스 1회, 도감 세트 완성 수.
 // 얻은 목록은 저장하지 않고 처치 수·도감에서 계산한다(처치 수는 줄지 않음)
 const TITLE_STEPS = [[100, 'I'], [500, 'II'], [2000, 'III']];
-const TITLE_FX = { field: k => ({ hp: 10 * k }), forest: k => ({ hit: k }), mine: k => ({ def: k }), ruin: k => ({ dmg: k }), frost: k => ({ dmg: k, hp: 10 * k }) };
+const TITLE_FX = { field: k => ({ hp: 10 * k }), forest: k => ({ hit: k }), mine: k => ({ def: k }), ruin: k => ({ dmg: k }), frost: k => ({ dmg: k, hp: 10 * k }), shaft: k => ({ def: k }), crypt: k => ({ dmg: k }) };
 const TITLES = [
   ...monsters.filter(m => !m.isBoss).flatMap(m => TITLE_STEPS.map(([need, roman], k) => ({ id: `${m.id}${k + 1}`, name: `${m.name} 사냥꾼 ${roman}`, kind: 'kills', mon: m.id, need, fx: TITLE_FX[m.mapId](k + 1) }))),
   { id: 'bossSlayer', name: '큰울림 사냥꾼', kind: 'kills', mon: 'boss', need: 1, fx: { def: 2, hp: 20 } },
@@ -357,7 +363,7 @@ const TITLES = [
 ];
 // 12차 사냥 목표판: 일반 몬스터 N마리(사냥터별). 첫 완료 = 몬스터 N마리분 × firstRate, 반복 = 경험치 × repeatExp·돈 × repeatGold
 // 시뮬레이터(예상 시간 표)는 도감·칭호·목표판을 쓰지 않는다(정비 때 ▲ 아닌 장비는 따로 팔아 도감 보호와 무관) → 실제 게임이 조금 빠름
-const QUEST = { count: { field: 30, forest: 40, mine: 50, ruin: 60, frost: 70 }, firstRate: 0.5, repeatExp: 0.1, repeatGold: 0.2, aheadLevels: 3, killsMax: 1e12 };
+const QUEST = { count: { field: 30, forest: 40, mine: 50, ruin: 60, frost: 70, shaft: 50, crypt: 60 }, firstRate: 0.5, repeatExp: 0.1, repeatGold: 0.2, aheadLevels: 3, killsMax: 1e12 };
 
 // 26차 요정: 활(type 'bow', 원거리). 같은 등급 검의 주사위·값을 바탕으로 최종 피해 % 를 낮춘다(사거리 값 — 시뮬레이터로 맞춤).
 // 모든 활 = p26(v17 이하 기록에는 없음). 희귀·도감·이름난 목록을 다 만든 뒤에 넣어 RARE/HERO/LEGEND_POOLS·드랍 표 내용이 그대로 [가정]
@@ -530,6 +536,9 @@ export default {
     { id: 'mine', name: '잿돌 폐광', recommendedLevel: { min: 15, max: 29 } },
     { id: 'ruin', name: '망자의 성터', recommendedLevel: { min: 30, max: 40 } },
     { id: 'frost', name: '서리 봉우리', recommendedLevel: { min: 41, max: 50 } }, // 21차
+    // 32차: 맨 뒤에(레벨로 찾을 때 앞의 옛 지역이 먼저 나오게)
+    { id: 'shaft', name: '무너진 갱도', recommendedLevel: { min: 25, max: 31 }, p32: true },
+    { id: 'crypt', name: '지하 묘지', recommendedLevel: { min: 32, max: 39 }, p32: true },
   ],
   town: { id: 'town', name: '바람 마을', x: 0, y: 0 },
   enchant: {
@@ -564,6 +573,8 @@ export default {
   start: { gold: 200, weapon: 'woodSword', armor: 'clothArmor', items: [{ id: 'potion', count: 30 }, { id: 'returnScroll', count: 3 }] },
   // 보스: 재등장은 실제 시각, 방 이탈 초기화·땅 울림은 게임 시각(멈추면 안 흐름)
   boss: { respawnMs: 600000, roomResetMs: 30000, slamEvery: 4, slamMult: 1.5, slamRadiusTiles: 2, slamWarnMs: 1000 },
+  // 32차 보물 상자: 실제 시각 10분 뒤 다시 닫힘(연 시각을 저장), 보상 = 그 구역 몬스터 rolls마리분 돈·드랍(경험치 없음)
+  chest: { respawnMs: 600000, rolls: 2, ids: ['shaft1', 'shaft2', 'shaft3', 'crypt1', 'crypt2', 'crypt3'], from: { shaft: ['minecart', 'molefiend'], crypt: ['bonesoldier', 'gravekeeper'] } },
   // 마을 순간이동 마법사(2차 신규, ④ 승인 2026-10-12). 좌표는 data/maps.js TELEPORTS
   teleport: [
     { id: 'field', name: '이슬 들판 입구', price: 0 },
@@ -571,6 +582,8 @@ export default {
     { id: 'mine', name: '잿돌 폐광 입구', price: 100 },
     { id: 'ruin', name: '망자의 성터 입구', price: 200 },
     { id: 'frost', name: '서리 봉우리 입구', price: 300 }, // 21차
+    { id: 'shaft', name: '무너진 갱도 입구', price: 150, p32: true },
+    { id: 'crypt', name: '지하 묘지 입구', price: 250, p32: true },
   ],
   autohunt: { radiusTiles: 8, stuckSec: 3, potionHp: 0.5, returnHp: 0.2, pickupNearTiles: 1.5, guardHp: 0.7, stunHpRatio: 0.4, healHp: 0.45, blockHp: 0.8, ultHits: 3, ultStrongRatio: 0.5 },
   // 5차 스킬(마나 없음, 레벨이 되면 배움, 쿨타임은 게임 시계·저장 안 함). 9차: 10개 + 패시브 5개.

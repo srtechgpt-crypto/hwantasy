@@ -3,13 +3,13 @@
 import { RANGED } from '../domain/classes.js'; // 26차 활·27차 지팡이 사거리
 import { bal } from '../cbal.js'; // 26차: 지금 캐릭터 직업으로 본 밸런스(게임 시작 때 정함)
 import { clsOf, className } from '../domain/classes.js';
-import { buildWorld, TILE, W, H, mapIdAt, regionName, inBossRoom, BOSS_ROOMS, bossRoomOf, NPCS, TINTS, REGIONS } from '../../data/maps.js';
+import { buildWorld, TILE, W, H, mapIdAt, regionName, inBossRoom, BOSS_ROOMS, bossRoomOf, NPCS, TINTS, REGIONS, H0, STAIRS, CHESTS } from '../../data/maps.js';
 import { makeRng } from '../domain/rng.js';
 import * as prog from '../domain/progression.js';
 import * as combat from '../domain/combat.js';
 import * as rewards from '../domain/rewards.js';
 import * as inv from '../domain/inventory.js';
-import { bossRemainMs, bossReady, normalizeBossTime } from '../domain/boss.js';
+import { bossRemainMs, bossReady, normalizeBossTime, chestRemainMs } from '../domain/boss.js';
 import { decideAuto } from '../domain/autohunt.js';
 import { findPath } from '../domain/path.js';
 import { learnedSkills, skillDef, incomingReduce, counterDamage, skillAt, skillLevel } from '../domain/skills.js';
@@ -59,10 +59,11 @@ const MON_KEYS = {
   crab: 'm_crab', ember: 'm_ember', stalker: 'm_stalker', boss: 'm_boss',
   wisp: 'm_wisp', skull: 'm_skull', warden: 'm_warden', eye: 'm_eye', lich: 'm_lich',
   frostjelly: 'm_frostjelly', icesprite: 'm_icesprite', frostbeetle: 'm_frostbeetle', blizzsnake: 'm_blizzsnake', drake: 'm_drake', // 21차
+  minecart: 'm_crab', molefiend: 'm_mouse', bonesoldier: 'm_skull', gravekeeper: 'm_warden', // 32차(새 그림이 없을 때만 쓰는 대신 그림)
 };
 const MON_FRAME = { lich: 48, drake: 64 }; // 그림 한 칸 크기(없으면 16). 기사왕은 PixelLab 48×48 칸, 서리 용은 64×64 칸(발끝 = 칸 바닥)
 // 먼저 덤비는 몬스터. 4차 성터 몬스터는 공격이 세서(한 마리씩 싸우는 시뮬레이터 기준으로 맞춤) 먼저 덤비지 않고, 때리면 반격한다
-const AGGRESSIVE = new Set(['hopfrog', 'goblin', 'raccoon', 'vine', 'nightwing', 'crab', 'ember', 'stalker']);
+const AGGRESSIVE = new Set(['hopfrog', 'goblin', 'raccoon', 'vine', 'nightwing', 'crab', 'ember', 'stalker', 'minecart']);
 // 8차: 모든 아이템 아이콘(부위 장비 28종·물약 3종 포함)
 const ICON_IDS = [...bal.weapons, ...bal.armors, ...bal.consumables].map((d) => d.id);
 const SWORD_TINT = { woodSword: 0xd09a62, ironSword: 0xffffff, steelSword: 0xc4ecff, deepSword: 0xc89cff, mithrilSword: 0xd8f4ff, wraithSword: 0xb08cff, frostSword: 0xbfeeff, drakeSword: 0x8ff0e6 };
@@ -75,7 +76,8 @@ const BOSS_LOOK = {
 };
 
 const monDef = (id) => bal.monsters.find((m) => m.id === id);
-const DARK_REGIONS = new Set(['mine', 'ruin']); // 어두운 지역(기사 둘레만 밝음)
+const DARK_REGIONS = new Set(['mine', 'ruin', 'shaft', 'crypt']); // 어두운 지역(기사 둘레만 밝음)
+const floorOf = (y) => (y >= H0 * TILE ? 1 : 0); // 32차: 0 = 땅 위, 1 = 지하(지도 아래쪽 절반)
 const countOf = (save, id) => save.bag.filter((i) => i.id === id).reduce((s, i) => s + (i.count ?? 1), 0);
 const itemByUid = (save, uid) => (uid ? save.bag.find((i) => i.uid === uid) || null : null);
 const ratesOf = (save) => save.rates;
@@ -151,7 +153,7 @@ export class WorldScene extends Phaser.Scene {
     this.face = 'down';
     this.facingLeft = false;
     this.cameraTarget = this.add.zone(this.knight.x, this.knight.y - 8, 1, 1);
-    this.cameras.main.setBounds(0, 0, W * TILE, H * TILE);
+    this.floor = null; this.setFloor();
     this.cameras.main.startFollow(this.cameraTarget, true, 1, 1);
     this.smoothCamera();
     this.prefs = loadPrefs();
@@ -161,6 +163,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.makeDarkness();
     this.makeNpcs();
+    this.makeUnder(); // 32차
 
     this.monsters = [];
     this.groundItems = [];
@@ -206,14 +209,14 @@ export class WorldScene extends Phaser.Scene {
       onRelease: () => {
         this.autoResumeAt = this.gt + AUTO_RESUME_MS; this.autoCenter = { x: this.knight.x, y: this.knight.y };
         // 5차: 직접 옮긴 지역에서 다시 사냥(마을이면 그대로 두고 돌아가지 않음)
-        const area = mapIdAt(this.knight.x);
+        const area = mapIdAt(this.knight.x, this.knight.y);
         if (area !== 'town') this.autoArea = area;
         this.route = null; this.roamGoal = null;
       },
     });
     this.bindButtons();
     this.minimap = createMinimap({
-      root: document.getElementById('hud'), wmap: this.wmap, regions: REGIONS, npcs: NPCS, bossRooms: BOSS_ROOMS, tile: TILE,
+      root: document.getElementById('hud'), wmap: this.wmap, regions: REGIONS, npcs: NPCS, bossRooms: BOSS_ROOMS, stairs: STAIRS, tile: TILE,
       onTap: () => { if (this.canAct()) G.ui.open('map'); }, // 위쪽 [지도] 버튼과 같은 창
     });
     this.minimap.setOpen(this.prefs.mini);
@@ -234,10 +237,10 @@ export class WorldScene extends Phaser.Scene {
     // 29·30차: 마을~폐광은 새 그림(지역마다). 새 그림이 대신한 칸만 예전 타일을 건너뛴다(못 만든 지역은 예전 그림)
     const look = this.look = buildLook(this, world);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const fresh = look?.fresh(x);
+      const fresh = look?.fresh(x, y);
       if (fresh && look.used.has(y * 1000 + x)) continue;
-      const tint = TINTS[mapIdAt(x * TILE)];
-      const g = fresh ? null : ground.putTileAt(world.ground[y][x], x, y);
+      const tint = TINTS[mapIdAt(x * TILE, y * TILE)];
+      const g = fresh || world.ground[y][x] < 0 ? null : ground.putTileAt(world.ground[y][x], x, y);
       if (tint && g) g.tint = tint.ground;
       if (world.deco[y][x] >= 0 && !(fresh && isFlower(world.deco[y][x]))) { const d = deco.putTileAt(world.deco[y][x], x, y); if (tint) d.tint = tint.deco; }
       if (world.over[y][x] >= 0) { const o = over.putTileAt(world.over[y][x], x, y); if (tint) o.tint = tint.deco; }
@@ -252,6 +255,83 @@ export class WorldScene extends Phaser.Scene {
       this.bossSigns[R.id] = this.add.text((R.x0 - 4) * TILE + 8, 18 * TILE + 10, '', { fontFamily: 'system-ui, sans-serif', fontSize: '7px', color: '#ffd9a0', stroke: '#14161f', strokeThickness: 3, resolution: 4, align: 'center' })
         .setOrigin(0.5).setDepth(6);
     }
+  }
+
+  // 32차: 카메라는 지금 있는 층(땅 위·지하)만 보여 준다
+  setFloor() {
+    const f = floorOf(this.knight.y);
+    if (f === this.floor) return;
+    this.floor = f;
+    this.cameras.main.setBounds(0, f ? H0 * TILE : 0, W * TILE, (f ? H - H0 : H0) * TILE);
+  }
+
+  // 32차: 계단과 보물 상자 그림
+  makeUnder() {
+    for (const v of STAIRS) {
+      const x = v.x * TILE + 8, y = v.y * TILE + 8, k = `stair_${v.kind}`;
+      if (hasImg(this, k)) this.add.image(x, y + 10, `lk_${k}`).setOrigin(0.5, 1).setDepth(5);
+      else this.add.rectangle(x, y, 22, 18, v.kind === 'down' ? 0x0c0a12 : 0xc89a5a).setStrokeStyle(2, 0xf2c94c).setDepth(5);
+    }
+    this.stairIn = null;
+    this.chestTryAt = 0;
+    this.chests = CHESTS.map((c) => {
+      const px = c.x * TILE + 8, py = c.y * TILE + 12, art = hasImg(this, 'chest') && hasImg(this, 'chest_open');
+      const img = art ? this.add.image(px, py, 'lk_chest').setOrigin(0.5, 1) : this.add.rectangle(px, py, 16, 11, 0xa8702c).setOrigin(0.5, 1).setStrokeStyle(1, 0xf2c94c);
+      return { ...c, px, py, art, img: img.setDepth(10 + (py - 14) / 1000) /* 상자 위에 서도 주인공이 앞에 */, shut: null };
+    });
+  }
+  // 상자가 닫혔는지 그림에 맞춤(들어올 때·연 뒤·1초마다)
+  refreshChests() {
+    for (const c of this.chests) {
+      const shut = chestRemainMs(G.save.chests?.[c.id], Date.now(), bal) <= 0;
+      if (shut === c.shut) continue;
+      c.shut = shut;
+      if (c.art) c.img.setTexture(shut ? 'lk_chest' : 'lk_chest_open'); else c.img.setAlpha(shut ? 1 : 0.4);
+    }
+  }
+  // 다가가면 저절로 열린다. 연 시각을 저장한 뒤에만 보물이 나온다
+  updateChests(now) {
+    if (this.floor !== 1 || now < this.chestTryAt || G.lockedByOtherTab) return;
+    const c = this.chests.find((v) => v.shut && Math.hypot(v.px - this.knight.x, v.py - this.knight.y) < 22);
+    if (!c) return;
+    this.chestTryAt = now + 2000;
+    const res = inv.openChest(G.save, c.id, Date.now(), bal);
+    if (!res.ok) { this.refreshChests(); return; }
+    G.commit(res.save, 'chest', { after: () => {
+      const s = G.save, from = bal.chest.from[c.map];
+      let gold = 0;
+      for (let i = 0; i < bal.chest.rolls; i++) {
+        const rw = rewards.rollRewards(from[i % from.length], s.player.level, ratesOf(s), this.rng, bal);
+        gold += col.bonusGold(rw.gold, s, bal);
+        for (const d of rw.drops) this.dropOnGround('item', d.id, d.count, c.px, c.py + 8);
+      }
+      if (gold > 0) this.dropOnGround('gold', 'gold', gold, c.px, c.py + 8);
+      this.snd.sfx('item');
+      hud.toast('보물 상자를 열었습니다! (10분 뒤 다시 채워집니다)', 2400);
+      hud.log('<span style="color:#ffe08a">보물 상자를 열었습니다</span>');
+      this.refreshChests(); this.refreshHud(true);
+    } });
+  }
+  // 32차 계단: 조이스틱으로 걸어서 밖 → 안으로 들어온 순간에만. 기다림 없이 한 번에 옮긴다(어두워지는 것은 보기만)
+  updateStairs(byHand) {
+    const on = STAIRS.find((v) => Math.hypot(v.x * TILE + 8 - this.knight.x, v.y * TILE + 8 - this.knight.y) < 11) ?? null;
+    const before = this.stairIn;
+    this.stairIn = on?.id ?? null;
+    if (!on || !byHand || before === on.id) return false;
+    this.releaseInput();
+    this.cancelSlam(); this.cancelSwing(); this.cancelCasting(); this.castGen++;
+    this.knight.x = on.to.x * TILE + 8; this.knight.y = on.to.y * TILE + 8;
+    this.stairIn = null;
+    this.face = 'down'; this.dir8 = 'down';
+    this.route = null; this.roamGoal = null; this.autoTarget = null; this.autoItem = null; this.unreach.clear();
+    this.autoArea = mapIdAt(this.knight.x, this.knight.y); // 자동 사냥이 켜져 있으면 새 구역에서 이어 감
+    this.autoCenter = { x: this.knight.x, y: this.knight.y }; this.autoResumeAt = this.gt + AUTO_RESUME_MS;
+    this.invulnUntil = Math.max(this.invulnUntil, this.gt + 1500);
+    for (const m of this.monsters) m.aggro = false;
+    this.drawHero();
+    this.cameras.main.fadeIn(320, 6, 4, 10);
+    G.persist('stairs');
+    return true;
   }
 
   // 폐광: 기사 둘레만 밝은 어둠 그림(기사를 따라다님 — 좌표 변환 없음)
@@ -396,7 +476,7 @@ export class WorldScene extends Phaser.Scene {
     if (fixed !== G.save) { G.save = fixed; G.persist('bossTime'); }
     const p = G.save.player;
     const valid = Number.isFinite(p.x) && Number.isFinite(p.y) && p.x > 0 && p.y > 0 &&
-      p.x < W * TILE && p.y < H * TILE && mapIdAt(p.x) === p.map && !this.blocked(p.x, p.y);
+      p.x < W * TILE && p.y < H * TILE && mapIdAt(p.x, p.y) === p.map && !this.blocked(p.x, p.y);
     this.knight.x = valid ? p.x : this.wmap.spawn.x; this.knight.y = valid ? p.y : this.wmap.spawn.y;
     if (!valid) Object.assign(p, { map: 'town', x: this.knight.x, y: this.knight.y });
     this.applyLook();
@@ -411,12 +491,13 @@ export class WorldScene extends Phaser.Scene {
     this.invulnUntil = this.gt + 3000;
     this.clearMonsters();
     this.spawnAll();
+    this.stairIn = null; this.chestTryAt = 0; this.refreshChests(); // 32차
     this.refreshGear();
     // 12차: 이번 사냥 기록(저장 안 함, 게임에 들어갈 때 한 번 0 — ⑤ #23), 이번 실행에서 새로 얻은 칭호('!')
     this.rec = { kills: 0, exp: 0, gold: 0, items: 0 };
     this.newTitles = new Set();
     this.titleLook();
-    this.region = mapIdAt(this.knight.x);
+    this.region = mapIdAt(this.knight.x, this.knight.y);
     this.restockDue = this.region === 'town'; // 13차: 마을에서 이어하면 한 번
     this.giftDue = true; // 23차: 들어올 때마다 안 받은 선물을 한 번 확인
     this.playing = true;
@@ -440,7 +521,7 @@ export class WorldScene extends Phaser.Scene {
   // 창이 열릴 때: 조이스틱과 눌린 공격 버튼을 놓는다
   releaseInput() { this.joy?.reset(); this.attackHeld = false; this.queuedSkill = null; }
 
-  positionOf() { return { map: mapIdAt(this.knight.x), x: Math.round(this.knight.x), y: Math.round(this.knight.y) }; }
+  positionOf() { return { map: mapIdAt(this.knight.x, this.knight.y), x: Math.round(this.knight.x), y: Math.round(this.knight.y) }; }
 
   syncPosition() {
     if (!G.save || !this.playing) return;
@@ -512,7 +593,7 @@ export class WorldScene extends Phaser.Scene {
     }
     on('btnAuto', () => {
       if (G.auto) { this.setAuto(false); this.cancelCycle(); return; } // 16차 ⑦ #1: 손으로 끄면 순환도
-      if (mapIdAt(this.knight.x) === 'town') { hud.toast('자동 사냥은 사냥터에서 켜 주세요'); return; }
+      if (mapIdAt(this.knight.x, this.knight.y) === 'town') { hud.toast('자동 사냥은 사냥터에서 켜 주세요'); return; }
       if (inBossRoom(this.knight.x, this.knight.y)) { hud.toast('보스는 직접 싸워 주세요'); return; }
       // 6차: 켜자마자 귀환(주문서 낭비)하지 않게 — 물약이 없거나 체력이 귀환 기준 이하면 켜지 않고 안내만
       if (inv.potionCount(G.save, bal) <= 0) { hud.toast('물약이 없어 자동 사냥을 켜지 않았습니다. 잡화상에서 물약을 사 주세요', 3200); return; }
@@ -530,7 +611,7 @@ export class WorldScene extends Phaser.Scene {
     hud.setAuto(onOff);
     if (onOff) {
       this.autoCenter = { x: this.knight.x, y: this.knight.y }; this.autoTarget = null; this.autoItem = null; this.autoResumeAt = 0;
-      this.autoArea = mapIdAt(this.knight.x); this.unreach.clear();
+      this.autoArea = mapIdAt(this.knight.x, this.knight.y); this.unreach.clear();
     }
     this.route = null; this.roamGoal = null;
   }
@@ -573,7 +654,7 @@ export class WorldScene extends Phaser.Scene {
       if (this.monsterBlocked(m, x, y)) continue;
       if (Math.hypot(x - this.knight.x, y - this.knight.y) < (initial ? 5 : 6) * TILE) continue;
       m.sprite.setPosition(x, y).setVisible(true).setAlpha(1);
-      m.hp = m.def.hp; m.alive = true; m.aggro = false; m.cd = 0; m.asleep = false; m.poison = null;
+      m.hp = m.def.hp; m.alive = true; m.aggro = false; m.cd = 0; m.asleep = false; m.poison = null; m.sprite.addToDisplayList(); m.bar.addToDisplayList();
       m.atkAt = -1e9;
       if (m.art) { m.hurtAt = -1e9; m.sprite.setFrame(0); } else m.sprite.play(`${m.id}_walk_down`);
       return;
@@ -601,7 +682,7 @@ export class WorldScene extends Phaser.Scene {
     b.atkAt = b.slamAt = b.hurtAt = -1e9;
     if (b.art) b.sprite.setFrame(0).setFlipX(true); else b.sprite.play(`${id}_walk_down`);
     b.hp = b.def.hp; b.alive = true; b.aggro = false; b.cd = 0; b.attacks = 0; b.away = 0;
-    if (Math.abs(this.knight.x - cx) < 40 * TILE) hud.log(`<b style="color:#ff9a7a">${look.wake}</b>`);
+    if (!this.floor && Math.abs(this.knight.x - cx) < 40 * TILE) hud.log(`<b style="color:#ff9a7a">${look.wake}</b>`);
   }
 
   resetBoss(b) {
@@ -637,6 +718,8 @@ export class WorldScene extends Phaser.Scene {
     } else if (G.auto && !v.active && now >= this.autoResumeAt) {
       walking = this.runAuto(dt);
     }
+    this.updateStairs(v.active && !!(v.x || v.y)); // 32차
+    if (G.pending) return;
     const room = inBossRoom(this.knight.x, this.knight.y);
     if (G.auto && room) { this.setAuto(false); hud.toast('보스 방에서는 자동 사냥이 꺼집니다. 직접 싸워 주세요', 2600); }
     if ((room?.id ?? null) !== this.bossRoomIn) {
@@ -670,6 +753,9 @@ export class WorldScene extends Phaser.Scene {
     this.autoMorph();
     this.morphLook();
     this.updateGroundItems(now);
+    if (G.pending) return;
+    this.updateChests(now); // 32차
+    if (G.pending) return;
     this.updateTalk();
     this.updateDoll(dt);
     this.updateNight();
@@ -686,13 +772,14 @@ export class WorldScene extends Phaser.Scene {
       if (fixed !== G.save) { G.save = fixed; G.persist('bossTime'); }
       for (const R of BOSS_ROOMS) this.trySpawnBoss(R.id);
       this.updateBossSign();
+      this.refreshChests();
     }
 
     // 미니맵은 0.25초마다(접혀 있으면 그리지 않음)
     this.miniT += dtMs;
     if (this.miniT >= 250) {
       this.miniT = 0;
-      this.minimap.setRegion(mapIdAt(this.knight.x));
+      this.minimap.setRegion(mapIdAt(this.knight.x, this.knight.y));
       this.minimap.draw(this.knight, this.monsters);
     }
 
@@ -707,7 +794,7 @@ export class WorldScene extends Phaser.Scene {
   // ⑤ #7·#8: 대기(restockDue)는 마을에 들어올 때 켜지고, 마을을 떠나면 꺼진다. 시도하면(샀든 못 샀든) 그 방문은 끝.
   // 저장 실패면 같은 후보가 G.pending으로 다시 시도된다(다시 계산하지 않음)
   tryRestock(manual = false) {
-    if (!manual && mapIdAt(this.knight.x) !== 'town') { this.restockDue = false; return false; }
+    if (!manual && mapIdAt(this.knight.x, this.knight.y) !== 'town') { this.restockDue = false; return false; }
     if (!G.save?.restock) { this.restockDue = false; if (manual) hud.toast('자동 보충 목표가 없습니다'); return false; }
     if (G.pending || G.lockedByOtherTab) return false;
     this.restockDue = false;
@@ -758,7 +845,7 @@ export class WorldScene extends Phaser.Scene {
   tickCycle(now, touching) {
     const c = this.cycle, cfg = bal.cycle;
     if (touching) { this.cancelCycle('직접 움직여서 자동 순환을 멈췄습니다'); return; }
-    if (mapIdAt(this.knight.x) !== 'town' || !this.prefs?.cycle) { this.cancelCycle(); return; }
+    if (mapIdAt(this.knight.x, this.knight.y) !== 'town' || !this.prefs?.cycle) { this.cancelCycle(); return; }
     if (this.restockDue || G.pending || G.lockedByOtherTab) return;
     const name = bal.teleport.find((t) => t.id === c.area)?.name ?? c.area;
     // ⑤ #4: 물약이 출발 기준보다 적으면 멈춤
@@ -788,7 +875,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   updateRegion() {
-    const r = mapIdAt(this.knight.x);
+    const r = mapIdAt(this.knight.x, this.knight.y);
     if (r !== this.region) {
       if (r === 'town') this.restockDue = true; // 13차: 마을에 들어올 때마다 한 번 자동 보충
       this.region = r;
@@ -911,8 +998,8 @@ export class WorldScene extends Phaser.Scene {
     const s = G.save, q = s.quest, r = this.rec;
     if (!q || !r) return null;
     // 22차: 누르면 갈 사냥터 — 이미 그 지역이면 here, 아니면 지금 위치 기준 순간이동 값(⑤ #5: 누르기 전에 값이 보이게)
-    const dest = col.questMapId(s, bal), here = dest !== null && mapIdAt(this.knight.x) === dest;
-    const go = dest === null ? null : here ? { here: true } : { cost: inv.mapTeleportCost({ ...s, player: { ...s.player, map: mapIdAt(this.knight.x) } }, dest, bal) };
+    const dest = col.questMapId(s, bal), here = dest !== null && mapIdAt(this.knight.x, this.knight.y) === dest;
+    const go = dest === null ? null : here ? { here: true } : { cost: inv.mapTeleportCost({ ...s, player: { ...s.player, map: mapIdAt(this.knight.x, this.knight.y) } }, dest, bal) };
     return {
       go, mon: monName(q.id), n: q.n, need: col.questCount(q.id, bal), first: !q.done.includes(q.id),
       kills: r.kills, exp: r.exp * 100, gold: r.gold, items: r.items,
@@ -948,7 +1035,7 @@ export class WorldScene extends Phaser.Scene {
   autoMorph() {
     const m = G.save.morph;
     if (!G.auto || m?.cur || !m?.last || !m.auto || !this.canAct() || G.save.player.hp <= 0 || this.casting) return;
-    if (mapIdAt(this.knight.x) === 'town' || inBossRoom(this.knight.x, this.knight.y)) return;
+    if (mapIdAt(this.knight.x, this.knight.y) === 'town' || inBossRoom(this.knight.x, this.knight.y)) return;
     if (this.gt < (this.autoMorphAt ?? 0)) return;
     this.autoMorphAt = this.gt + 3000;
     if (!(G.save.hotbar?.slots ?? []).some((e) => e?.t === 'item' && e.id === 'morphScroll') || countOf(G.save, 'morphScroll') <= 0) return;
@@ -994,7 +1081,7 @@ export class WorldScene extends Phaser.Scene {
   // 자동 사냥 중: 단축 칸(12칸 전부)에 올려 둔 버프 아이템은 효과가 없으면 자동으로 쓴다(⑤ #23 — 한 프레임에 하나, 사냥터에서만)
   autoBuffs() {
     if (!G.auto || !this.canAct() || G.save.player.hp <= 0 || this.casting) return;
-    if (mapIdAt(this.knight.x) === 'town' || inBossRoom(this.knight.x, this.knight.y)) return;
+    if (mapIdAt(this.knight.x, this.knight.y) === 'town' || inBossRoom(this.knight.x, this.knight.y)) return;
     if (this.gt < (this.autoBuffAt ?? 0)) return;
     this.autoBuffAt = this.gt + 500;
     for (const e of G.save.hotbar?.slots ?? []) {
@@ -1067,7 +1154,7 @@ export class WorldScene extends Phaser.Scene {
   inShot(m, range, line = false) { const d = this.dist(m); return d <= range && (this.closeOk(d, line) || this.clearLine(m)); }
 
   // 보스는 기사도 방 안에 있을 때만 때릴 수 있다(방 밖에서 일방적으로 치기 방지)
-  canHit(m) { return m.alive && (!m.def.isBoss || inBossRoom(this.knight.x, this.knight.y)?.id === m.id); }
+  canHit(m) { return m.alive && floorOf(m.sprite.y) === this.floor && (!m.def.isBoss || inBossRoom(this.knight.x, this.knight.y)?.id === m.id); }
 
   nearestMonster(range, line = false) {
     let best = null, bd = range;
@@ -1164,7 +1251,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.casting) { if (manual) hud.toast('필살기를 쓰는 중입니다'); return false; }
     if (this.skillLeft(id) > 0) { if (manual) hud.toast(`${def.name} 준비 중 (${Math.ceil(this.skillLeft(id) / 1000)}초)`); return false; }
     if (!def.usesAttack) return this.useDefense(def, manual);
-    if (mapIdAt(this.knight.x) === 'town') { if (manual) hud.toast('마을에서는 공격 스킬을 쓸 수 없습니다'); return false; }
+    if (mapIdAt(this.knight.x, this.knight.y) === 'town') { if (manual) hud.toast('마을에서는 공격 스킬을 쓸 수 없습니다'); return false; }
     if (this.attackCd > 0) { if (manual) this.queuedSkill = id; return false; }
     if (id === 'whirl') return this.skillWhirl(def, target, manual);
     if (id === 'quake') return this.skillQuake(def, target, manual);
@@ -1268,11 +1355,11 @@ export class WorldScene extends Phaser.Scene {
     const go = d - (m.reach || 0) - (ATTACK_RANGE - 6);
     if (go < 1) return { x: x0, y: y0 };
     const x1 = x0 + (dx / d) * go, y1 = y0 + (dy / d) * go;
-    const room0 = inBossRoom(x0, y0)?.id ?? null, area = G.auto ? (this.autoArea ?? mapIdAt(x0)) : null;
+    const room0 = inBossRoom(x0, y0)?.id ?? null, area = G.auto ? (this.autoArea ?? mapIdAt(x0, y0)) : null;
     const n = Math.ceil(go / 2);
     for (let i = 1; i <= n; i++) {
       const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n;
-      if (this.blocked(x, y) || (inBossRoom(x, y)?.id ?? null) !== room0 || (area && mapIdAt(x) !== area)) return null;
+      if (this.blocked(x, y) || (inBossRoom(x, y)?.id ?? null) !== room0 || (area && mapIdAt(x, y) !== area)) return null;
     }
     return { x: x1, y: y1 };
   }
@@ -1311,7 +1398,7 @@ export class WorldScene extends Phaser.Scene {
     const x = this.knight.x, y = this.knight.y;
     this.skillAt.ult = this.gt + def.cooldownMs;
     this.attackCd = def.castMs / 1000 + this.stats().attackMs / 1000;
-    this.casting = { id: 'ult', at: this.gt + def.castMs, gen: this.castGen, map: mapIdAt(x), stats: this.stats(), level: G.save.player.level, manual, target: target?.uid ?? null, def };
+    this.casting = { id: 'ult', at: this.gt + def.castMs, gen: this.castGen, map: mapIdAt(x, y), stats: this.stats(), level: G.save.player.level, manual, target: target?.uid ?? null, def };
     this.snd.sfx('skill', 0.65);
     this.casting.sword = this.fx.ultCast(x, y, def.castMs);
     this.hero.setTint(0xffe9a0);
@@ -1324,7 +1411,7 @@ export class WorldScene extends Phaser.Scene {
     if (!c || this.gt < c.at) return;
     this.casting = null;
     this.restoreTint();
-    const ok = c.gen === this.castGen && this.canAct() && G.save.player.hp > 0 && mapIdAt(this.knight.x) === c.map;
+    const ok = c.gen === this.castGen && this.canAct() && G.save.player.hp > 0 && mapIdAt(this.knight.x, this.knight.y) === c.map;
     if (!ok) { this.cancelCasting(c, true); return; }
     const def = c.def ?? this.sk('ult'), r = def.radiusTiles * TILE; // 14차 ⑤ #7: 시전 순간의 스킬 레벨로
     this.fx.ultImpact(this.knight.x, this.knight.y, r, c.sword);
@@ -1810,16 +1897,16 @@ export class WorldScene extends Phaser.Scene {
       potionReady: this.potionCd <= 0,
       attackReady: this.attackCd <= 0,
       attackRange: this.reach(), // 26차: 활이면 멀리서 '공격'으로 판단(벽 뒤면 tryAttack이 실패해 쫓아감)
-      monsters: this.monsters.map((m) => ({ id: m.uid, x: m.sprite.x, y: m.sprite.y, alive: m.alive, isBoss: !!m.def.isBoss, area: mapIdAt(m.sprite.x), hpRatio: Math.max(0, m.hp / m.def.hp) })),
+      monsters: this.monsters.map((m) => ({ id: m.uid, x: m.sprite.x, y: m.sprite.y, alive: m.alive, isBoss: !!m.def.isBoss, area: mapIdAt(m.sprite.x, m.sprite.y), hpRatio: Math.max(0, m.hp / m.def.hp) })),
       targetId: this.autoTarget,
       // 5차: 같은 지역에서 찾아가기·스킬
-      huntArea: this.autoArea ?? mapIdAt(this.knight.x),
+      huntArea: this.autoArea ?? mapIdAt(this.knight.x, this.knight.y),
       skipIds: [...this.unreach].filter(([, until]) => until > this.gt).map(([id]) => id),
       // 9차: '자동 사용'을 끈 스킬은 넘기지 않는다. 시전 중이면 아무 스킬도 준비 안 됨
       skills: learnedSkills(s.player.level, bal).filter((id) => autoUse(s.hotbar, id)).map((id) => ({ id, ready: !this.casting && this.skillLeft(id) <= 0 })),
       ...this.autoCounts(),
       stuckSec: this.stuck.id === this.autoTarget ? this.stuck.sec : 0,
-      items: this.groundItems.filter((g) => g.skipUntil <= this.gt && this.canAccept(g) && mapIdAt(g.x) === (this.autoArea ?? mapIdAt(this.knight.x)) && !inBossRoom(g.x, g.y))
+      items: this.groundItems.filter((g) => g.skipUntil <= this.gt && this.canAccept(g) && mapIdAt(g.x, g.y) === (this.autoArea ?? mapIdAt(this.knight.x, this.knight.y)) && !inBossRoom(g.x, g.y))
         .map((g) => ({ id: g.uid, x: g.x, y: g.y })),
       itemId: this.autoItem,
     };
@@ -1925,7 +2012,7 @@ export class WorldScene extends Phaser.Scene {
 
   // 5차 돌아다니기: 지금 지역 사냥 구역 안 빈 칸 하나로 걸어가고, 닿거나 8초 지나면 다시 판단
   roam(dt) {
-    const area = this.autoArea ?? mapIdAt(this.knight.x);
+    const area = this.autoArea ?? mapIdAt(this.knight.x, this.knight.y);
     if (this.gt < (this.roamWait ?? 0)) return false; // 길 없음·막힘 뒤 잠시 쉬고 다시(A* 연속 실행 방지)
     if (!this.roamGoal || this.gt >= this.roamGoal.until) {
       const zones = this.wmap.zones.filter((z) => z.mapId === area);
@@ -1953,7 +2040,7 @@ export class WorldScene extends Phaser.Scene {
   autoTileBlocked(tx, ty, area) {
     if (tx < 0 || ty < 0 || tx >= W || ty >= H || this.wmap.solid[ty][tx]) return true;
     const cx = tx * TILE + 8, cy = ty * TILE + 8;
-    return !!inBossRoom(cx, cy) || (area && mapIdAt(cx) !== area);
+    return !!inBossRoom(cx, cy) || (area && mapIdAt(cx, cy) !== area);
   }
 
   // 일직선이 뚫려 있는지(4px 간격으로 몸 크기 검사, 보스 방·다른 지역 금지)
@@ -1961,7 +2048,7 @@ export class WorldScene extends Phaser.Scene {
     const x0 = this.knight.x, y0 = this.knight.y, d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 4);
     for (let i = 1; i <= n; i++) {
       const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n;
-      if (this.blocked(x, y) || inBossRoom(x, y) || (area && mapIdAt(x) !== area)) return false;
+      if (this.blocked(x, y) || inBossRoom(x, y) || (area && mapIdAt(x, y) !== area)) return false;
     }
     return true;
   }
@@ -1971,7 +2058,7 @@ export class WorldScene extends Phaser.Scene {
   walkTo(x, y, dt, stopDist) {
     const dx0 = x - this.knight.x, dy0 = y - this.knight.y, d0 = Math.hypot(dx0, dy0);
     if (d0 <= stopDist) { this.route = null; return false; }
-    const area = G.auto ? (this.autoArea ?? mapIdAt(this.knight.x)) : null;
+    const area = G.auto ? (this.autoArea ?? mapIdAt(this.knight.x, this.knight.y)) : null;
     let tx = x, ty = y;
     if (!this.lineClear(x, y, area)) {
       const gx = Math.floor(x / TILE), gy = Math.floor(y / TILE);
@@ -2018,18 +2105,18 @@ export class WorldScene extends Phaser.Scene {
 
   // ---------- 몬스터 움직임 ----------
   updateMonsters(dt, now) {
-    const inTown = mapIdAt(this.knight.x) === 'town';
+    const inTown = mapIdAt(this.knight.x, this.knight.y) === 'town';
     const playerRoom = inBossRoom(this.knight.x, this.knight.y); // 기사가 있는 보스 방(없으면 null)
     const playerInRoom = !!playerRoom;
     const st = this.stats();
     for (const m of this.monsters) {
       if (!m.alive) { if (!m.def.isBoss && now >= m.respawnAt) this.respawn(m); continue; }
       const dx = this.knight.x - m.sprite.x, dy = this.knight.y - m.sprite.y, d = Math.hypot(dx, dy);
-      if (!m.def.isBoss && d > this.activeRange) { // 먼 몬스터는 움직임·그리기·애니메이션 모두 쉰다
-        if (!m.asleep) { m.asleep = true; m.aggro = false; m.sprite.anims.pause(); m.sprite.setVisible(false); m.bar.clear(); }
+      if (!m.def.isBoss && (d > this.activeRange || floorOf(m.sprite.y) !== this.floor)) { // 먼 몬스터는 움직임·그리기·애니메이션 모두 쉰다
+        if (!m.asleep) { m.asleep = true; m.aggro = false; m.sprite.anims.pause(); m.sprite.setVisible(false); m.bar.clear(); m.sprite.removeFromDisplayList(); m.bar.removeFromDisplayList(); } // 32차: 쉬는 동안 그리는 목록에서도 뺌
         continue;
       }
-      if (m.asleep) { m.asleep = false; m.sprite.setVisible(true); m.sprite.anims.resume(); }
+      if (m.asleep) { m.asleep = false; m.sprite.addToDisplayList(); m.bar.addToDisplayList(); m.sprite.setVisible(true); m.sprite.anims.resume(); }
       // 9차(⑤ #12): 대지 가르기로 느려진 동안 공격 대기 시간이 1/slowFactor 속도로 줄고 걸음도 느림
       const slow = now < (m.slowUntil ?? 0) ? 1 / skillDef('quake', bal).slowFactor : 1;
       // ⑦ #1: 기절 중에는 공격 대기 시간이 줄지 않는다(풀리면 남은 대기부터)
@@ -2166,6 +2253,7 @@ export class WorldScene extends Phaser.Scene {
     const k = this.knight;
     if (this.face === 'left') this.facingLeft = true;
     else if (this.face === 'right') this.facingLeft = false;
+    this.setFloor(); // 32차
     const x = this.snap(k.x + this.lunge.x), y = this.snap(k.y + 2 + this.lunge.y);
     this.hero.setPosition(x, y).setDepth(10 + k.y / 1000);
     this.heroShadow?.setPosition(x, y - 1);
@@ -2276,7 +2364,7 @@ export class WorldScene extends Phaser.Scene {
       level: lv, hp: s.player.hp, maxHp: st.maxHp, expPct: maxLevel ? 100 : (100 * s.player.exp) / need, maxLevel,
       gold: s.player.gold, potions: inv.potionCount(s, bal), scrolls: countOf(s, 'returnScroll'),
       notice: inv.unspentPoints(s, bal) > 0 || inv.readyRewards(s, bal).length > 0 || (this.newTitles?.size ?? 0) > 0 || col.codexReady(s, bal),
-      place: `${inBossRoom(this.knight.x, this.knight.y)?.name ?? regionName(mapIdAt(this.knight.x))}${this.isNight ? ' ☾' : ''}${this.cycle ? ' ↻' : ''}`,
+      place: `${inBossRoom(this.knight.x, this.knight.y)?.name ?? regionName(mapIdAt(this.knight.x, this.knight.y))}${this.isNight ? ' ☾' : ''}${this.cycle ? ' ↻' : ''}`,
     });
     hud.setBag(s.bag.length, bal.inventory.bagSlots);
     hud.setQuest(this.questBoard());

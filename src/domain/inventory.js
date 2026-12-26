@@ -1,5 +1,5 @@
 import { clone, fail, integer, itemDef, EQUIP_SLOTS, isGearDef, slotOf, isLocked } from './common.js';
-import { bossDef } from './boss.js';
+import { bossDef, chestRemainMs } from './boss.js';
 import { addExp, bonusPoints, validBonus, needExp } from './progression.js';
 import { TELEPORTS } from '../../data/maps.js';
 import { validate, statsOf, settleHp, loadoutNameOk } from './save.js';
@@ -367,6 +367,15 @@ export function teleport(save, destId, bal) {
     if (next.player.gold < dest.price) return fail('돈이 부족합니다');
     next.player.gold -= dest.price;
     Object.assign(next.player, { map: destId, x: point.x, y: point.y });
+    return { ok: true, save: next };
+  });
+}
+// 32차 보물 상자 열기: 연 시각만 저장한다. 물건은 저장에 성공한 뒤 화면이 땅에 떨군다(⑤ #8 — 껐다 켜서 다시 열 수 없게)
+export function openChest(save, id, now, bal) {
+  if (!(bal.chest?.ids ?? []).includes(id) || !integer(now, 1)) return fail('알 수 없는 상자입니다');
+  return transaction(save, bal, next => {
+    if (chestRemainMs(next.chests?.[id], now, bal) > 0) return fail('아직 비어 있는 상자입니다');
+    next.chests = { ...next.chests, [id]: now };
     return { ok: true, save: next };
   });
 }
