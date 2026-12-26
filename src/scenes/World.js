@@ -60,10 +60,11 @@ const MON_KEYS = {
   wisp: 'm_wisp', skull: 'm_skull', warden: 'm_warden', eye: 'm_eye', lich: 'm_lich',
   frostjelly: 'm_frostjelly', icesprite: 'm_icesprite', frostbeetle: 'm_frostbeetle', blizzsnake: 'm_blizzsnake', drake: 'm_drake', // 21차
   minecart: 'm_crab', molefiend: 'm_mouse', bonesoldier: 'm_skull', gravekeeper: 'm_warden', // 32차(새 그림이 없을 때만 쓰는 대신 그림)
+  reedturtle: 'm_crab', bladefly: 'm_nightwing', capling: 'm_jelly', sporemoth: 'm_nightwing', // 33차
 };
 const MON_FRAME = { lich: 48, drake: 64 }; // 그림 한 칸 크기(없으면 16). 기사왕은 PixelLab 48×48 칸, 서리 용은 64×64 칸(발끝 = 칸 바닥)
 // 먼저 덤비는 몬스터. 4차 성터 몬스터는 공격이 세서(한 마리씩 싸우는 시뮬레이터 기준으로 맞춤) 먼저 덤비지 않고, 때리면 반격한다
-const AGGRESSIVE = new Set(['hopfrog', 'goblin', 'raccoon', 'vine', 'nightwing', 'crab', 'ember', 'stalker', 'minecart']);
+const AGGRESSIVE = new Set(['hopfrog', 'goblin', 'raccoon', 'vine', 'nightwing', 'crab', 'ember', 'stalker', 'minecart', 'bladefly', 'sporemoth']);
 // 8차: 모든 아이템 아이콘(부위 장비 28종·물약 3종 포함)
 const ICON_IDS = [...bal.weapons, ...bal.armors, ...bal.consumables].map((d) => d.id);
 const SWORD_TINT = { woodSword: 0xd09a62, ironSword: 0xffffff, steelSword: 0xc4ecff, deepSword: 0xc89cff, mithrilSword: 0xd8f4ff, wraithSword: 0xb08cff, frostSword: 0xbfeeff, drakeSword: 0x8ff0e6 };
@@ -268,7 +269,7 @@ export class WorldScene extends Phaser.Scene {
   // 32차: 계단과 보물 상자 그림
   makeUnder() {
     for (const v of STAIRS) {
-      const x = v.x * TILE + 8, y = v.y * TILE + 8, k = `stair_${v.kind}`;
+      const x = v.x * TILE + 8, y = v.y * TILE + 8, k = `${v.look ?? 'stair'}_${v.kind}`;
       if (hasImg(this, k)) this.add.image(x, y + 10, `lk_${k}`).setOrigin(0.5, 1).setDepth(5);
       else this.add.rectangle(x, y, 22, 18, v.kind === 'down' ? 0x0c0a12 : 0xc89a5a).setStrokeStyle(2, 0xf2c94c).setDepth(5);
     }

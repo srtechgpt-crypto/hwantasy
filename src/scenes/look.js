@@ -1,5 +1,6 @@
 // 29차 바람 마을·이슬 들판, 30차 그늘 숲·잿돌 폐광, 31차 망자의 성터·서리 봉우리의 새 그림. 보기만 바꾼다 — 지도 자료(wmap)·부딪힘·전투 계산은 읽기만 한다.
 // 그림이 하나라도 없으면 그 부분(지역의 땅과 물건 / 몬스터마다 / 상인마다)만 예전 그림으로 돌아간다.
+import { LAKE_BRIDGES } from '../../data/maps.js';
 const COLS = 28, t = (c, r) => r * COLS + c;
 export const LOOK_W = 84; // 29차 마을+들판의 폭
 const ROAD = t(18, 11), PLAZA = t(26, 11), WATER = t(23, 6);
@@ -74,6 +75,27 @@ const CRYPT = [
   { c: 17, r: 9, w: 1, h: 1, img: ['bones', 'tomb'], sh: 16 },
   { c: 8, r: 13, w: 1, h: 1, img: ['candle'], sh: 12, glow: 0xffb060 },
 ];
+// 33차 바깥 두 구역: 호숫가 = 버드나무·갈대·이끼 바위·나룻배·연잎, 골짜기 = 큰 버섯 숲·빛나는 버섯
+const LAKE = [
+  { c: 0, r: 10, w: 2, h: 2, img: ['willow'], sh: 34 },
+  { c: 6, r: 10, w: 2, h: 2, img: ['pine', 'oak', 'pine'], sh: 24, jit: 1 },
+  { c: 12, r: 10, w: 2, h: 2, img: ['mossrock'], sh: 34 },
+  { c: 0, r: 28, w: 2, h: 2, img: ['boat'], sh: 34 },
+  { c: 0, r: 6, w: 1, h: 1, img: ['reeds'], sh: 14 },
+  { c: 17, r: 9, w: 1, h: 1, img: ['stone'], sh: 18 },
+  { c: 8, r: 12, w: 1, h: 1, img: ['lily'] },
+];
+const GLEN = [
+  { c: 6, r: 10, w: 2, h: 2, img: ['mushtree', 'mushtree_b', 'mushtree'], sh: 26, jit: 1 },
+  { c: 12, r: 10, w: 2, h: 2, img: ['crag', 'cliff', 'crag'], wall: true, sh: 34 },
+  { c: 12, r: 10, w: 2, h: 2, img: ['mossrock'], sh: 34 },
+  { c: 0, r: 28, w: 2, h: 2, img: ['mosslog'], sh: 34 },
+  { c: 0, r: 6, w: 1, h: 1, img: ['fern', 'mush'], sh: 14 },
+  { c: 17, r: 9, w: 1, h: 1, img: ['mush'], sh: 12 },
+  { c: 8, r: 12, w: 1, h: 1, img: ['glowcap'], sh: 14, glow: 0x50f0e0 },
+  { c: 8, r: 13, w: 1, h: 1, img: ['glowcap_p'], sh: 14, glow: 0xff80d0 },
+];
+// jit: 줄지은 나무·큰 버섯이 바둑판처럼 보이지 않게 그림만 몇 점 비켜 세움(막힌 칸은 그대로)
 // 땅 무리: 같은 무리끼리만 이웃 칸을 이어 봄. hi = 이음 그림에서 켜지는 땅, wall = 막힌 바위 사이를 메우는 색, dim = 숲 어둠을 입힘, spot = 밝기 얼룩(어두운 것·밝은 것)
 const LANDS = {
   green: { src: 'ground', wall: '#26222b', dim: true, spot: ['12,44,40', '255,244,170'], shadow: 'rgba(10,28,18,.34)' },
@@ -82,6 +104,8 @@ const LANDS = {
   frost: { src: 'frost_ground', hi: 'i', wall: '#3a6188', spot: ['92,140,190', '255,255,255'], shadow: 'rgba(40,70,110,.3)' },
   shaft: { src: 'shaft_ground', hi: 'k', wall: '#26222b', spot: ['14,8,16', '255,170,90'], shadow: 'rgba(14,8,10,.4)' },
   crypt: { src: 'crypt_ground', hi: 'l', wall: '#1c2230', spot: ['6,10,24', '120,200,190'], shadow: 'rgba(6,10,18,.42)' },
+  lake: { src: 'lake_ground', wall: '#26222b', spot: ['20,60,50', '255,240,150'], shadow: 'rgba(16,40,24,.34)' },
+  glen: { src: 'glen_ground', hi: 'm', wall: '#1d2a30', spot: ['6,16,34', '90,230,220'], shadow: 'rgba(4,14,22,.42)' },
 };
 // 지역: 한 지역의 그림이 하나라도 없으면 그 지역만 예전 타일
 export const ZONES = [
@@ -92,17 +116,21 @@ export const ZONES = [
   { id: 'frost', land: 'frost', x0: 264, x1: 324, objs: FROST, extra: ['frost_ground', 'decal31'] },
   { id: 'shaft', land: 'shaft', x0: 140, x1: 204, y0: 44, y1: 88, objs: SHAFT, extra: ['shaft_ground', 'decal30'] }, // 32차 지하
   { id: 'crypt', land: 'crypt', x0: 204, x1: 264, y0: 44, y1: 88, objs: CRYPT, extra: ['crypt_ground', 'decal31'] },
+  { id: 'lake', land: 'lake', x0: 24, x1: 84, y0: 44, y1: 88, objs: LAKE, extra: ['lake_ground', 'decal'] }, // 33차
+  { id: 'glen', land: 'glen', x0: 84, x1: 140, y0: 44, y1: 88, objs: GLEN, extra: ['glen_ground', 'decal30'] },
 ].map((z) => ({ y0: 0, y1: 44, ...z }));
 export const LOOK_END = 324;
 for (const z of ZONES) z.imgs = [...z.extra, ...new Set(z.objs.flatMap((o) => [...o.img, ...(o.top ?? [])]))];
-const BRIDGE = { x0: 109, x1: 113, y0: 19, y1: 25 }; // 개울을 건너는 숲길 → 나무다리로 그림
-const inBridge = (x, y) => (x === 110 || x === 111) && y >= BRIDGE.y0 && y < BRIDGE.y1;
+// 물을 건너는 나무다리: 숲 개울 하나, 33차 호수 둘(LAKE_BRIDGES). x0·x1은 양쪽 땅까지 1칸씩 걸침, 그 안쪽이 물 칸
+const BRIDGES = { forest: [{ x0: 109, x1: 113, y0: 19, y1: 25 }], lake: LAKE_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1 })) };
+const inBridge = (x, y) => (y < 44 ? BRIDGES.forest : BRIDGES.lake).some((b) => x > b.x0 && x < b.x1 - 1 && y >= b.y0 && y < b.y1);
 
 // 몬스터: 48×48 한 줄 — 0·1 서기, 2~7 걷기, 8~13 공격, 14~21 쓰러짐. top = 발에서 머리까지
 export const MON_ART = { jelly: { top: 23 }, mouse: { top: 17 }, hopfrog: { top: 24 }, goblin: { top: 27 },
   raccoon: { top: 24 }, vine: { top: 24 }, nightwing: { top: 31 }, crab: { top: 25 }, ember: { top: 28 }, stalker: { top: 28 }, // 30차
   wisp: { top: 30 }, skull: { top: 34 }, warden: { top: 31 }, eye: { top: 31 }, frostjelly: { top: 23 }, icesprite: { top: 30 }, frostbeetle: { top: 22 }, blizzsnake: { top: 28 }, // 31차
-  minecart: { top: 30 }, molefiend: { top: 37 }, bonesoldier: { top: 35 }, gravekeeper: { top: 40 } }; // 32차
+  minecart: { top: 30 }, molefiend: { top: 37 }, bonesoldier: { top: 35 }, gravekeeper: { top: 40 }, // 32차
+  reedturtle: { top: 28 }, bladefly: { top: 31 }, capling: { top: 30 }, sporemoth: { top: 35 } }; // 33차
 // 보스: 정사각 칸(size) 한 줄 — 0·1 서기, 2~7 걷기, 8~13 주먹, 14~21 땅 울림, 22~29 쓰러짐
 export const BOSS_ART = { boss: { top: 57, size: 96, origin: 87 / 96, die: [22, 29], rate: 9, hold: 1700 },
   lich: { top: 70, size: 96, origin: 87 / 96, die: [22, 29], rate: 9, hold: 1700, body: 34 }, drake: { top: 75, size: 112, origin: 101 / 112, die: [22, 29], rate: 9, hold: 1700, body: 36 } };
@@ -131,7 +159,7 @@ export function bossPose({ now, atkAt = -1e9, slamAt = -1e9, warn = 1000, moving
   return Math.floor(now / 560) % 2;
 }
 
-export const IMG_KEYS = [...new Set([...ZONES.flatMap((z) => z.imgs), ...Object.values(TENTS), 'shadow', 'stair_down', 'stair_up', 'chest', 'chest_open'])];
+export const IMG_KEYS = [...new Set([...ZONES.flatMap((z) => z.imgs), ...Object.values(TENTS), 'shadow', 'stair_down', 'stair_up', 'steps_down', 'steps_up', 'chest', 'chest_open'])];
 const hash = (x, y) => (Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663)) >>> 0;
 
 // 땅 종류: g 풀 · d 흙 · p 돌바닥 · w 물 | 폐광 c 흙바닥 · s 돌바닥 | 성터 r 마른 흙 · b 성 돌바닥 | 서리 n 눈 · i 얼음 바닥. 마을 돌바닥 둘레 1칸은 그림만 흙(이음 그림이 돌↔흙이라)
@@ -140,6 +168,8 @@ export function groundKinds(wmap, w = LOOK_W) {
   const H = wmap.ground.length;
   const raw = (x, y) => {
     const v = wmap.ground[y][x];
+    if (y >= 44 && x < 84) return v === WATER ? 'w' : v === ROAD ? 'd' : 'g'; // 33차 호숫가
+    if (y >= 44 && x < 140) return hash(x >> 2, (y + (x >> 2)) >> 2) % 9 < 3 || (hash(x >> 1, y >> 1) % 13 === 0) ? 'm' : 'o'; // 33차 골짜기: m 보랏빛 이끼 · o 흙
     if (y >= 44) { // 32차 지하: 갱도 k 나무판 길 · c 흙, 묘지 l 돌판 · e 흙(지하 밖은 그리지 않음)
       if (x < 204) return (y >= 64 && y < 68 && !((y === 64 || y === 67) && hash(x, y) % 6 === 0)) || (x >= 148 && x < 154 && y >= 46 && y < 64) || (x >= 176 && x < 182 && y >= 68 && y < 86) || hash(x >> 2, (y + (x >> 3)) >> 2) % 9 < 1 ? 'k' : 'c';
       return hash(x >> 2, (y + (x >> 2)) >> 2) % 9 < 3 && !(y >= 64 && y < 68) ? 'e' : 'l';
@@ -179,7 +209,7 @@ export function findObjects(wmap, zone = ZONES[0]) {
     if (!ok) continue;
     for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) used.add(key(x + i, y + j));
     const n = hash(x, y);
-    objs.push({ img: o.house ? o.img[y < 20 ? 0 : 1] : o.img[n % o.img.length], x: (x + o.w / 2) * 16, y: (y + o.h) * 16 - (o.house ? 0 : 2), top: o.top?.[n % o.top.length], flip: !o.house && o.img[0] !== 'sign' && (n >>> 4) % 2 === 1, sh: o.sh, wall: !!o.wall, glow: o.glow });
+    objs.push({ img: o.house ? o.img[y < 20 ? 0 : 1] : o.img[n % o.img.length], x: (x + o.w / 2) * 16 + (o.jit ? ((n >>> 6) % 11) - 5 : 0), y: (y + o.h) * 16 - (o.house ? 0 : 2) - (o.jit ? (n >>> 11) % 9 : 0), top: o.top?.[n % o.top.length], flip: !o.house && o.img[0] !== 'sign' && (n >>> 4) % 2 === 1, sh: o.sh, wall: !!o.wall, glow: o.glow });
   }
   const walls = new Set(objs.filter((o) => o.wall).map((o) => `${o.x},${o.y}`));
   for (const o of objs) if (o.top && walls.has(`${o.x},${o.y + 32}`)) o.img = o.top; // 성벽 덩어리의 안쪽은 윗면만
@@ -250,14 +280,14 @@ function paintZone(scene, wmap, z, kinds, { objs, used }) {
     const n = hash(x, y), flower = FLOWERS.indexOf(wmap.deco[y][x]), k = K(x, y);
     const grass = k === 'g' && K(x + 1, y) === 'g' && K(x, y + 1) === 'g';
     let d = -1;
-    if (z.id === 'town') d = flower >= 0 ? (n >>> 3) % 4 : grass && n % 100 < 11 ? 4 + ((n >>> 8) % 3) : k === 'd' && n % 100 < 6 ? 7 : -1;
+    if (z.id === 'town' || z.id === 'lake') d = flower >= 0 ? (n >>> 3) % 4 : grass && n % 100 < 11 ? 4 + ((n >>> 8) % 3) : k === 'd' && n % 100 < 6 ? 7 : -1;
     else if (mine) d = n % 100 < 13 ? 6 + [0, 1, 2, 0, 1, 2, 3][(n >>> 8) % 7] : -1;
     else if (z.id === 'ruin' || z.id === 'crypt') d = n % 100 < 12 ? (k === 'b' || k === 'l' ? [2, 4, 4, 0, 2][(n >>> 8) % 5] : [3, 2, 3, 0, 3, 1, 2][(n >>> 8) % 7]) : -1;
     else if (z.id === 'frost') d = n % 100 < 15 && k === 'n' ? [5, 6, 5, 7, 5, 8][(n >>> 8) % 6] : -1;
     else d = grass && n % 100 < 26 ? [0, 1, 5, 2, 0, 1, 5, 3, 4, 2][(n >>> 8) % 10] : k === 'd' && n % 100 < 9 ? 2 : -1;
     if (d >= 0) c.drawImage(dec, d * S, 0, S, S, x * S, y * S, S, S);
   }
-  if (z.id === 'forest') paintBridge(c);
+  for (const b of BRIDGES[z.id] ?? []) paintBridge(c, b);
   // 넓은 밝기 얼룩(땅이 한 가지 색으로 밋밋하지 않게)
   for (const v of same) for (let i = 0; i < 46; i++) { // 옆 지역의 얼룩도 넘어온 만큼 그림(이음매가 보이지 않게)
     const n = hash(i * 7 + v.x0, i * 13), x = v.x0 * S + (n % ((v.x1 - v.x0) * S)), y = Y0 * S + ((n >>> 7) % ((H - Y0) * S)), r = 50 + (n % 70), g = c.createRadialGradient(x, y, 4, x, y, r);
@@ -284,12 +314,22 @@ function paintZone(scene, wmap, z, kinds, { objs, used }) {
     const n = hash(y, 17) % 34, g = c.createLinearGradient(204 * S, 0, 204 * S + 46 + n, 0);
     g.addColorStop(0, 'rgba(96,84,80,.95)'); g.addColorStop(0.5, 'rgba(96,84,80,.5)'); g.addColorStop(1, 'rgba(96,84,80,0)'); c.fillStyle = g; c.fillRect(204 * S, y * 8, 46 + n, 8);
   }
+  if (z.id === 'glen' || z.id === 'lake') for (let y = Y0 * 2; y < H * 2; y++) { // 33차 두 구역의 이음매: 호숫가 쪽은 골짜기 흙빛으로 서서히, 골짜기 어귀(문)는 풀과 흙길이 조금 넘어 들어옴
+    const n = hash(y, 19) % 30, door = y >= 128 && y < 136, path = y >= 130 && y < 136;
+    if (z.id === 'lake') {
+      const g = c.createLinearGradient(84 * S - 60 - n, 0, 84 * S, 0), t = path ? '140,120,84' : '31,72,71';
+      g.addColorStop(0, `rgba(${t},0)`); g.addColorStop(1, `rgba(${t},.92)`); c.fillStyle = g; c.fillRect(84 * S - 60 - n, y * 8, 60 + n, 8);
+    } else if (door) {
+      const g = c.createLinearGradient(84 * S, 0, 84 * S + 60 + n, 0), t = path ? '140,120,84' : '31,72,71';
+      g.addColorStop(0, `rgba(${t},.92)`); g.addColorStop(1, `rgba(${t},0)`); c.fillStyle = g; c.fillRect(84 * S, y * 8, 60 + n, 8);
+    }
+  }
   c.restore(); tex.refresh();
   scene.add.image(z.x0 * S, Y0 * S, id).setOrigin(0, 0).setDepth(0.5);
   return true;
 }
 
-function paintBridge(c) {
+function paintBridge(c, BRIDGE) {
   const x0 = BRIDGE.x0 * 16 + 4, x1 = BRIDGE.x1 * 16 - 4, y0 = BRIDGE.y0 * 16 - 2, y1 = BRIDGE.y1 * 16 + 2;
   c.fillStyle = 'rgba(8,20,24,.4)'; c.fillRect(x0 + 2, y1, x1 - x0, 5);
   for (let x = x0, i = 0; x < x1; x += 7, i++) { // 세로 널판

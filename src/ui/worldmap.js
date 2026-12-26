@@ -3,7 +3,8 @@
 import bal from '../../data/balance.js';
 import { REGIONS, ZONES, NPCS, BOSS_ROOMS, TELEPORTS, TILE, STAIRS, CHESTS, regionAtTile, regionName } from '../../data/maps.js';
 
-const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670' }; // 21차 서리 봉우리, 32차 지하
+const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72' }; // 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
+const WATER = 6 * 28 + 23, WATER_COLOR = '#2f6c9c'; // 물은 막힌 칸이지만 파랗게
 const WALL = 'rgba(12,14,22,0.85)';
 const FONT = "bold %dpx system-ui, 'Malgun Gothic', sans-serif";
 // 지도(wmap)는 buildWorld()가 매번 같은 모양으로 만들고 게임 장면도 하나라 지역·칸 크기만 키로 캐시한다
@@ -32,8 +33,7 @@ function baseFor(wmap, x0, x1, y0, y1, px) {
     g.fillStyle = GROUND[r.id] ?? '#555';
     g.fillRect((Math.max(r.x0, x0) - x0) * px, (Math.max(r.y0, y0) - y0) * px, (Math.min(r.x1, x1) - Math.max(r.x0, x0)) * px, (Math.min(r.y1, y1) - Math.max(r.y0, y0)) * px);
   }
-  g.fillStyle = WALL;
-  for (const r of REGIONS) for (let y = Math.max(r.y0, y0); y < Math.min(r.y1, y1); y++) for (let x = Math.max(r.x0, x0); x < Math.min(r.x1, x1); x++) if (wmap.solid[y][x]) g.fillRect((x - x0) * px, (y - y0) * px, px, px);
+  for (const r of REGIONS) for (let y = Math.max(r.y0, y0); y < Math.min(r.y1, y1); y++) for (let x = Math.max(r.x0, x0); x < Math.min(r.x1, x1); x++) if (wmap.solid[y][x]) { g.fillStyle = wmap.ground[y][x] === WATER ? WATER_COLOR : WALL; g.fillRect((x - x0) * px, (y - y0) * px, px, px); }
   cache.set(key, c);
   return c;
 }
@@ -59,8 +59,6 @@ export function drawWorldMap(canvas, { view, wmap, knight, bossState }) {
     const px = 4;
     canvas.width = W * px; canvas.height = H * px;
     g.drawImage(baseFor(wmap, 0, W, 0, H, px), 0, 0);
-    const under = REGIONS.filter((r) => r.y0 > 0);
-    if (under.length) label(g, '지하', (under[0].x0 - 3) * px, ((under[0].y0 + under[0].y1) / 2) * px, 18, '#c9b89a', 'right');
     for (const r of REGIONS) {
       const cx = ((r.x0 + r.x1) / 2) * px, cy = ((r.y0 + r.y1) / 2) * px;
       if (r.x0 > 0) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(r.x0 * px, r.y0 * px, 1, (r.y1 - r.y0) * px); }
@@ -100,7 +98,7 @@ export function drawWorldMap(canvas, { view, wmap, knight, bossState }) {
     const cx = X((z.x0 + z.x1) / 2);
     // 지도가 위아래로 길어 스크롤하므로 구역 위쪽과 가운데 두 곳에 적는다
     for (const top of [Y(z.y0) + 26, Y((z.y0 + z.y1) / 2) - 10]) {
-      z.monsters.forEach((id, i) => label(g, `${monName(id)} Lv${monLevel(id)}`, cx, top + i * 22, 16, '#ff9a9a'));
+      [...new Set(z.monsters)].forEach((id, i) => label(g, `${monName(id)} Lv${monLevel(id)}`, cx, top + i * 22, 16, '#ff9a9a'));
     }
   }
   // 보스 방
