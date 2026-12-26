@@ -79,6 +79,8 @@ export function activeSets(defs, bal) {
 }
 // 11차: extra = { str, dex } 변신 무작위 능력치(원래 능력치에 그대로 더함 — 보너스 점수가 아니라 ×pointValue 안 함)
 // 12차: perm = { hp, def, dmg, hit } 도감·칭호 영구 효과(collect.permOf). 체력은 패시브 % 전에 더한다(⑤ #10). 없으면 0
+// 37차: 레벨에 따른 이동 속도 %(5레벨마다 +1, 최대 20). 값이 없는 옛 밸런스는 0
+export const levelMovePct = (level, bal) => (bal.stats?.movePerLevels ? Math.min(bal.stats.moveLevelMax, Math.floor(level / bal.stats.movePerLevels)) : 0);
 export function playerStats(level, equip, bal, bonus = NO_BONUS, extra = null, perm = null) {
   assertLevel(level, bal);
   if (!isRecord(equip)) throw new TypeError('장비 정보가 필요합니다');
@@ -129,7 +131,7 @@ export function playerStats(level, equip, bal, bonus = NO_BONUS, extra = null, p
     pierce: wdef?.pierce ?? 0, // 27차 지팡이 마법: 몬스터 방어를 이 % 만큼 무시(combat.baseDamage)
     critPct: pm.critPct + setCrit + (wdef?.crit ?? 0) + gearCrit, lowHpReduce: pm.lowHpReduce, lowHpRatio: pm.lowHpRatio,
     stealPct: wdef?.stealPct ?? 0, // 23차 흡혈(때린 피해의 %, World.strike)
-    movePct: gearMovePct, // 25차 이동 속도 %(World.moveSpeed, 변신과 더함). 시뮬레이터는 걷는 시간 고정
+    movePct: gearMovePct + levelMovePct(level, bal), // 37차 레벨 몫 + 25차 이동 속도 %(World.moveSpeed, 변신과 더함). 시뮬레이터는 걷는 시간 고정
     regenPerTick: k.regenBase + Math.floor(level / k.regenDivisor) + Math.floor(con / st.conPerRegen) + gear.regen,
     regenMs: k.regenMs,
     weapon: weapon ?? { min: bal.combat.bareMin, max: bal.combat.bareMax, enchant: 0 },

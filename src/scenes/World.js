@@ -736,7 +736,10 @@ export class WorldScene extends Phaser.Scene {
     if (G.pending) return; // 보스 저장 실패 등: 같은 프레임에 다른 상태를 바꾸지 않는다
 
     if (this.swinging && this.gt >= this.swingEnd) this.swinging = false;
-    if (!this.swinging) this.hero.play(`${this.hk}_${walking ? 'run' : 'idle'}_${this.dir8}`, true);
+    if (!this.swinging) {
+      this.hero.anims.timeScale = walking ? this.moveSpeed() / SPEED : 1; // 37차: 빨리 걸으면 발도 빨리
+      this.hero.play(`${this.hk}_${walking ? 'run' : 'idle'}_${this.dir8}`, true);
+    }
     this.drawHero();
     if (this.look) { // 지도 끝에서는 화면이 기사보다 안쪽에 머무름 → 화면 가운데 기준
       const c = this.cameras.main, w = c.width / 2, h = c.height / 2, b = c.useBounds;
@@ -937,7 +940,8 @@ export class WorldScene extends Phaser.Scene {
   // 11차 이동 속도(변신): 기본 SPEED × (100 + movePct)/100
   // 25차: 이동 % = 변신 + 장비(loadoutStats.movePct에 둘 다 — 매 프레임 계산하지 않게 G.save가 바뀔 때만 다시)
   moveSpeed() {
-    if (this.moveCache?.save !== G.save || this.moveCache.morph !== G.save.morph?.cur?.id) this.moveCache = { save: G.save, morph: G.save.morph?.cur?.id, pct: this.stats().movePct ?? 0 };
+    const lv = G.save.player.level, mid = G.save.morph?.cur?.id; // 37차: 처치 레벨업은 같은 G.save에 옮겨 쓰므로 레벨도 본다
+    if (this.moveCache?.save !== G.save || this.moveCache.morph !== mid || this.moveCache.lv !== lv) this.moveCache = { save: G.save, morph: mid, lv, pct: this.stats().movePct ?? 0 };
     return SPEED * (100 + this.moveCache.pct) / 100;
   }
 
@@ -2278,6 +2282,8 @@ export class WorldScene extends Phaser.Scene {
     const key = `${this.hk}_atk_${this.dir8}`;
     this.swingEnd = this.gt + 600; // 보조 장치: 끝 알림을 못 받아도 굳지 않게
     this.hero.off('animationcomplete', this.onSwingDone, this);
+    // 37차: 공격 간격이 동작보다 짧으면 간격의 90% 안에 끝나게 빨리(느리게 하지는 않음)
+    this.hero.anims.timeScale = Math.max(1, (this.anims.get(key)?.duration ?? 0) / (this.stats().attackMs * 0.9));
     this.hero.play(key);
     this.hero.once('animationcomplete', this.onSwingDone, this);
     // 26차: 활이면 화살이 대상까지 날아간다(보기만 — 피해는 쏘는 순간 strike가 정함)
@@ -2322,6 +2328,7 @@ export class WorldScene extends Phaser.Scene {
     this.hero.off('animationcomplete', this.onSwingDone, this);
     this.tweens.killTweensOf(this.lunge);
     this.lunge.x = 0; this.lunge.y = 0;
+    this.hero.anims.timeScale = 1; // 37차
     this.hero.play(`${this.hk}_idle_${this.dir8}`, true);
   }
 

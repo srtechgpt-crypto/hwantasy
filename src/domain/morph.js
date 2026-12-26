@@ -41,7 +41,9 @@ export function applyMorph(stats, morph, bal) {
   out.critPct = Math.min(100, (out.critPct ?? 0) + (d.critPct ?? 0) + (c.roll.k === 'crit' ? c.roll.v : 0));
   out.hitBonus += c.roll.k === 'hit' ? c.roll.v : 0;
   out.atkMul = (out.atkMul ?? 1) * (100 + (d.attackPct ?? 0)) / 100;
-  out.attackMs = Math.max(out.minAttackMs ?? bal.stats.minAttackMs, Math.round((out.attackMsRaw ?? out.attackMs) * out.atkMul));
+  // 37차: 변신 비율은 무기 최소 간격에도 곱한다(높은 레벨에서도 변신이 그대로 듣게). 날쌤 물약은 최소를 낮추지 않음
+  out.minAttackMs = Math.round((out.minAttackMs ?? bal.stats.minAttackMs) * (100 + (d.attackPct ?? 0)) / 100);
+  out.attackMs = Math.max(out.minAttackMs, Math.round((out.attackMsRaw ?? out.attackMs) * out.atkMul));
   out.movePct = (out.movePct ?? 0) + (d.movePct ?? 0);
   out.morph = d.id;
   return out;

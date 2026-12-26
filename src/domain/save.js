@@ -41,7 +41,8 @@ import { balForSave, classBal, canWield, isClassId, CLASS_SINCE } from './classe
 // 23 = 2026-12-26 34차: 얼음 동굴(icecave)·새 몬스터·상자 id(p34). 모양은 v22 그대로. 22 → 23은 v22 규칙(no34)으로 검사한 뒤 번호만
 // 24 = 2026-12-26 35차: 레벨 제한 없음(51 이상). 모양은 v23 그대로. 23 → 24는 v23 규칙(no35: 최대 50)으로 검사한 뒤 번호만
 // 25 = 2026-12-26 36차: 불타는 협곡(canyon)·새 몬스터·상자·용암강 장비(p36)·55/60 보상. 모양은 v24 그대로. 24 → 25는 v24 규칙(no36)으로 검사한 뒤 번호만
-export const SAVE_VERSION = 25;
+// 26 = 2026-12-26 37차: 새 변신 용암 군주(lavalord). 모양은 v25 그대로. 25 → 26은 v25 규칙(no37)으로 검사한 뒤 번호만
+export const SAVE_VERSION = 26;
 const KEYS = ['hwantasy.A', 'hwantasy.B'];
 export const V1_BACKUP_KEY = 'hwantasy.v1backup';
 export const V2_BACKUP_KEY = 'hwantasy.v2backup';
@@ -65,9 +66,10 @@ export const V21_BACKUP_KEY = 'hwantasy.v21backup'; // 33차
 export const V22_BACKUP_KEY = 'hwantasy.v22backup'; // 34차
 export const V23_BACKUP_KEY = 'hwantasy.v23backup'; // 35차
 export const V24_BACKUP_KEY = 'hwantasy.v24backup'; // 36차
+export const V25_BACKUP_KEY = 'hwantasy.v25backup'; // 37차
 export const V18_BACKUP_KEY = 'hwantasy.v18backup'; // 27차
 export const V17_BACKUP_KEY = 'hwantasy.v17backup'; // 26차 ⑤ #4: 저장 구조가 크게 바뀌므로 v16·v17 원문도 보관해야만 덮어쓴다
-const BACKUP_KEYS = { 1: V1_BACKUP_KEY, 2: V2_BACKUP_KEY, 3: V3_BACKUP_KEY, 4: V4_BACKUP_KEY, 5: V5_BACKUP_KEY, 6: V6_BACKUP_KEY, 7: V7_BACKUP_KEY, 8: V8_BACKUP_KEY, 9: V9_BACKUP_KEY, 10: V10_BACKUP_KEY, 11: V11_BACKUP_KEY, 12: V12_BACKUP_KEY, 13: V13_BACKUP_KEY, 14: V14_BACKUP_KEY, 15: V15_BACKUP_KEY, 16: V16_BACKUP_KEY, 17: V17_BACKUP_KEY, 18: V18_BACKUP_KEY, 19: V19_BACKUP_KEY, 20: V20_BACKUP_KEY, 21: V21_BACKUP_KEY, 22: V22_BACKUP_KEY, 23: V23_BACKUP_KEY, 24: V24_BACKUP_KEY };
+const BACKUP_KEYS = { 1: V1_BACKUP_KEY, 2: V2_BACKUP_KEY, 3: V3_BACKUP_KEY, 4: V4_BACKUP_KEY, 5: V5_BACKUP_KEY, 6: V6_BACKUP_KEY, 7: V7_BACKUP_KEY, 8: V8_BACKUP_KEY, 9: V9_BACKUP_KEY, 10: V10_BACKUP_KEY, 11: V11_BACKUP_KEY, 12: V12_BACKUP_KEY, 13: V13_BACKUP_KEY, 14: V14_BACKUP_KEY, 15: V15_BACKUP_KEY, 16: V16_BACKUP_KEY, 17: V17_BACKUP_KEY, 18: V18_BACKUP_KEY, 19: V19_BACKUP_KEY, 20: V20_BACKUP_KEY, 21: V21_BACKUP_KEY, 22: V22_BACKUP_KEY, 23: V23_BACKUP_KEY, 24: V24_BACKUP_KEY, 25: V25_BACKUP_KEY };
 // v3 보스 키(고정). 보스를 더 늘리면 버전을 올리고 변환을 추가한다
 export const V3_BOSSES = ['boss', 'lich'];
 export const V15_BOSSES = ['boss', 'lich', 'drake']; // 21차
@@ -264,8 +266,13 @@ export const no36 = b => {
   if (b.levelRewards) out.levelRewards = b.levelRewards.filter(r => r.level <= 50);
   return out;
 };
+// 37차: v25 이하 규칙 = 용암 군주 변신 없음(여러 번 써도 같음). 늘 no36보다 먼저. 변신 숫자는 저장 검사와 무관
+const MORPH37 = new Set(['lavalord']);
+export const no37 = b => (b.morphs?.some(m => m.p37 || MORPH37.has(m.id)) ? { ...b, morphs: b.morphs.filter(m => !m.p37 && !MORPH37.has(m.id)) } : b);
 export const balFor = (bal, version) => {
   bal = bal?.classBase ?? bal; // ⑤ #8: 직업 보기를 넘겨도 원래 밸런스에서 고른다
+  if (version === 26) return bal;
+  bal = no37(bal); // 37차: 25 이하는 모두 용암 군주 없음
   if (version === 25) return bal;
   bal = no36(bal); // 36차: 24 이하는 모두 협곡·용암강 없음
   if (version === 24) return bal;
@@ -382,6 +389,7 @@ const validHero = (h, version) => isRecord(h) && Object.getPrototypeOf(h) === Ob
 export function validate(save, bal, version = SAVE_VERSION) {
   bal = bal?.classBase ?? bal;
   if (version < 18 || !isRecord(save) || save.version !== version) return validateOne(save, bal, version); // 27차: v18·v19 모두 계정 검사
+  if (version < 26) bal = no37(bal); // 37차
   if (version < 25) bal = no36(bal); // 36차
   if (version < 24) bal = no35(bal); // 35차
   if (version < 23) bal = no34(bal); // 34차
@@ -418,6 +426,7 @@ export function validate(save, bal, version = SAVE_VERSION) {
   return { ok: errors.length === 0, errors };
 }
 function validateOne(save, bal, version) {
+  if (version < 26 && isRecord(bal)) bal = no37(bal); // 37차
   if (version < 25 && isRecord(bal)) bal = no36(bal); // 36차
   if (version < 24 && isRecord(bal?.progression)) bal = no35(bal); // 35차
   if (version < 23 && Array.isArray(bal?.monsters) && Array.isArray(bal.maps)) bal = no34(bal); // 34차
@@ -809,7 +818,15 @@ function v24to25(save, bal) {
   next.version = 25;
   return next;
 }
-const STEPS = { 16: v16to17, 17: v17to18, 18: v18to19, 19: v19to20, 20: v20to21, 21: v21to22, 22: v22to23, 23: v23to24, 24: v24to25 };
+// 25→26(37차): v25 규칙(용암 군주 없음)으로 검사한 뒤 번호만
+function v25to26(save, bal) {
+  const check = validate(save, balFor(bal, 25), 25);
+  if (!check.ok) throw new TypeError(`버전 25 저장 검사 실패: ${check.errors.join('; ')}`);
+  const next = clone(save);
+  next.version = 26;
+  return next;
+}
+const STEPS = { 16: v16to17, 17: v17to18, 18: v18to19, 19: v19to20, 20: v20to21, 21: v21to22, 22: v22to23, 23: v23to24, 24: v24to25, 25: v25to26 };
 export function migrate(save, bal = defaultBalance) {
   if (!isRecord(save)) throw new TypeError('지원하지 않는 저장 버전입니다');
   bal = bal?.classBase ?? bal;

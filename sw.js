@@ -1,6 +1,6 @@
 "use strict";
 
-const VERSION = "19e391e14242";
+const VERSION = "bb9ed4513da3";
 const FILES = {
   ".nojekyll": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "assets/class_darkelf.png": "edabc5cb43c01135c1f7f99946b369841fdb1711a371796ad6c8e591e360f2ea",
@@ -637,8 +637,8 @@ const FILES = {
   "assets/tiles_ex.png": "2189ecbaad7b4fd703db4b418485ca4ab63dda917bf205d3a2367f15dfe980bd",
   "assets/ult_sword.png": "0f63c5f80c169f8812fd6805ec39b71c382adce7794822e7117cdc534e783519",
   "assets/출처.txt": "2bb8c4b9bd3dfd214230a1e1104bab13f6726ee329503bd453f812ec3daaffe9",
-  "data/balance.js": "a2e432c60c793da825a52aa6f4513eb8ef7f7f4fc1896ba649b614cc743c8b70",
-  "data/estimate.js": "2d1df1e3e3b72119711abd9c371301b167a3a3384154e507f19c2fc27021aa0d",
+  "data/balance.js": "9ed747758cbeb72515447a25778cd1531d0f48d6f08754aa0ce392dd722a2dc2",
+  "data/estimate.js": "74fa3486e2289e35534f11e938a10065da3bcef8d715d951d5d1fbb06c94681b",
   "data/maps.js": "deee4596d75938be8bd02fc9aef892315fd577cef6f248b692fd29d9560a74e0",
   "icons/icon-192.png": "c1e8a42f4760de72d5ba21a1d683111e137ab863893827b5c4e9ed2ceb86aaf2",
   "icons/icon-512.png": "f236786d645fb51e02640e919d146a79b8d47925599c924ccb86ef4ae34470c7",
@@ -660,15 +660,15 @@ const FILES = {
   "src/domain/growth.js": "be6e932c501822d356564ce2bf619cf8b440ede41be14672bf4cd65dd889a747",
   "src/domain/hotbar.js": "8793696e53d1ee5e40dbc1ae46b7a85f7f9108755b8b4376787aa80d4979d446",
   "src/domain/inventory.js": "1da5934cb14401a8155e776d17c24aee49cec9d3951045503292362241250f50",
-  "src/domain/morph.js": "7d2231f7ed4cd003d5186a0a5c6c677c9ed9c209bb33434a2585c6c0b0466c66",
+  "src/domain/morph.js": "614bfe84f7b6e06b0342e845c5662498ccaef01e7a69aebc6bdaeec5a405470f",
   "src/domain/path.js": "96e12b87b5e8843f0c38a03363cf4ab9ac8bc95fa3c166d668a65d0151ebc52f",
-  "src/domain/progression.js": "105f8333334d3c77839c6b78ebfcde6f14c489c2d7c01d01bb308010bb1adfee",
+  "src/domain/progression.js": "56baeee6c7c37bd3aea7348a6025cd951d7258b1087b618fbddb9f506fd9cf86",
   "src/domain/rewards.js": "614e604a8d4db1bff19bbd9b374ef460e9cf91b4ca9a1bcb36853d760749ee58",
   "src/domain/rng.js": "bc81a7f7bebb527ce7ac3bd95485b408897f0378a5ab6effca64446e84f2ac88",
-  "src/domain/save.js": "cf6f61894cc6150f63de614b6f38292eff8601d2c2bb097aa288e86be17bf818",
+  "src/domain/save.js": "eaecc26bdaaa24d503f2deae9b98f67acc8262eb7eeb9d3b9a9f4edbd61b0b20",
   "src/domain/skills.js": "a1b25876fd0fcf607c2300e8486e42f7dfc9c116fb43b2fc34f9da2a41c54ca7",
   "src/main.js": "b4f6039cf10694fa59321a615f2b99456a204269993ec22ac0fd261da37c9d07",
-  "src/scenes/World.js": "b3d4e8075b5c83ffd4de2000394b75324dbea45c91e2fcec16ece306cab7b920",
+  "src/scenes/World.js": "96300ff5ff07c841b1988db88bbca6769ea519152b9fe67276a0855f214758c2",
   "src/scenes/look.js": "9e8368f4982e15e87dcfa2ac24bf30c1a6c41d3d0efb355f5f5ec25416f7d9cc",
   "src/state.js": "9006be7df35f308381e9b109d9e547dbd06626b8d53e1abd9ccfa74c17163223",
   "src/ui/format.js": "3e21f5a6a31fc215b975bea062039e46d6577bc144574bb8f86ce3dd45c456f7",
@@ -678,7 +678,7 @@ const FILES = {
   "src/ui/prefs.js": "f30937eabd497553aee6186fb5ca3aa5c4cdb0bf7a8e35d9ab9cfb990fba09d1",
   "src/ui/skillfx.js": "61e18be85fa38b398c81a913d067a519db5d5cbd325c3639aa242f51cc7a3fd5",
   "src/ui/sound.js": "b58d3bbffbfbcabcf4d06db87ccb758b3a35097b437d6e91b15e83750eccf35d",
-  "src/ui/windows.js": "f4ca62eabddf2fc864df3b7822c8d1bba8f8b1bc852dd4f75bd31057487a4926",
+  "src/ui/windows.js": "84c532ce42d80ebaecaa20dc4d5072e130292a75e39c4efe7529c0e60aa30240",
   "src/ui/worldmap.js": "e8756f99f15befc0ae8f1f68108cb7e3896fb33d40257d86366d784e9e96842d",
   "vendor/phaser.min.js": "e92ddef111ba42e92d316979c732311757093688ea1810591cb7aa2858eba7a7"
 };

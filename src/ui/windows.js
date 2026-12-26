@@ -10,7 +10,7 @@ import { morphDef, unmorph, rollText } from '../domain/morph.js';
 import { itemDef, isGearDef, slotOf, EQUIP_SLOTS, enchantRule } from '../domain/common.js';
 import { compareGear, compareDetail, loadoutStats } from '../domain/compare.js';
 import { validate, statsOf } from '../domain/save.js';
-import { activeSets, needExp } from '../domain/progression.js';
+import { activeSets, needExp, levelMovePct } from '../domain/progression.js';
 import { buffDef } from '../domain/buffs.js';
 import estimate from '../../data/estimate.js';
 import { drawWorldMap, regionAtRatio } from './worldmap.js';
@@ -919,7 +919,7 @@ export function initWindows() {
   // 25차: 이동 속도(장비·변신)·장비 경험치/돈 % 한 줄(없으면 빈칸)
   function gearExtras(s, now) {
     const g = col.permOf({ ...s, codex: null, title: null, dolls: null }, bal);
-    const parts = [now.movePct ? `이동 속도 +${now.movePct}%` : '', g.expPct ? `장비 경험치 +${g.expPct}%` : '', g.goldPct ? `장비 돈 +${g.goldPct}%` : ''].filter(Boolean);
+    const parts = [now.movePct ? `이동 속도 +${now.movePct}%${levelMovePct(s.player.level, bal) ? ` (레벨 +${levelMovePct(s.player.level, bal)}%)` : ''}` : '', g.expPct ? `장비 경험치 +${g.expPct}%` : '', g.goldPct ? `장비 돈 +${g.goldPct}%` : ''].filter(Boolean);
     return parts.length ? `<p class="named-t">${parts.join(' · ')}</p>` : '';
   }
   const CODEX_GROUPS = [['무기 모음', (id) => id.startsWith('wpn')], ['머리·몸 (투구·티셔츠·망토·장갑)', (id) => id.startsWith('top')],
@@ -1212,10 +1212,14 @@ export function initWindows() {
     const have = inv.countItem(s, 'morphScroll'), c = s.morph?.cur, lv = s.player.level;
     const now = c ? `<div class="setbox"><b>지금 ${esc(morphDef(c.id, bal).name)}</b> — 남은 ${Math.ceil(c.ms / 60000)}분 · 덤 ${rollText(c.roll, bal)}
       <button type="button" class="act" data-act="unmorph" ${cur.busy ? 'disabled' : ''}>변신 풀기</button></div>` : '<p class="hint">변신하지 않은 상태입니다.</p>';
-    const rows = (bal.morphs ?? []).map((m) => {
-      const open = lv >= m.level;
+    // 37차: 지금 내 장비·물약으로 변신하면 실제로 얼마나 빨라지는지(변신 안 한 상태 → 변신, 덤 능력치 빼고)
+    const sec = (st) => (st.attackMs / 1000).toFixed(2), plain = loadoutStats({ ...s, morph: null }, bal);
+    const asMorph = (id) => loadoutStats({ ...s, morph: { cur: { id, ms: 1, roll: { k: 'hit', v: 0 } }, last: null, auto: true } }, bal);
+    const list = [...(bal.morphs ?? [])].sort((a, b) => (lv >= b.level) - (lv >= a.level) || (lv >= a.level ? b.level - a.level : a.level - b.level)); // 할 수 있는 것 중 높은 것부터, 잠긴 것은 뒤에 낮은 것부터
+    const rows = list.map((m) => {
+      const open = lv >= m.level, t = open ? asMorph(m.id) : null;
       return `<div class="row-item morphrow ${open ? '' : 'locked'}"><span class="mdot" style="background:#${m.tint.toString(16).padStart(6, '0')}"></span>
-        <span><b>${esc(m.name)}</b> <em>Lv ${m.level}</em><br><small>${esc(m.desc)}</small></span>
+        <span><b>${esc(m.name)}</b> <em>Lv ${m.level}</em><br><small>${esc(m.desc)}</small>${t ? `<br><small class="named-t">내 공격 ${sec(plain)}초 → ${sec(t)}초 · 이동 +${plain.movePct}% → +${t.movePct}%</small>` : ''}</span>
         <button type="button" class="act primary" data-act="morphGo" data-id="${m.id}" ${open && have > 0 && !cur.busy ? '' : 'disabled'}>${open ? '변신' : `Lv ${m.level}`}</button></div>`;
     }).join('');
     const r = bal.morphRolls;

@@ -581,7 +581,7 @@ export default {
   // 체력 = 10 + floor((L−1)·con) + 3b → 최대 체력 +hpPerCon, 방어 +1/conPerDef, 재생 +1/conPerRegen.
   // 옛 값 이상 보장: 피해 ≥ floor(L/2), 방어 ≥ floor(L/4), 재생 ≥ 2 + floor(L/4)(knight 기존 식을 바탕으로 더함)
   stats: { base: 10, pointEvery: 5, pointValue: 2, str: [1, 1], dex: [1, 3], con: [1, 2],
-    dexPerHit: 1, atkMsPerDex: 0.015, minAttackMs: 500, hpPerCon: 6, conPerDef: 3, conPerRegen: 1, resetGoldPerLevel: 1000 },
+    dexPerHit: 1, atkMsPerDex: 0.015, minAttackMs: 500, movePerLevels: 5, moveLevelMax: 20, /* 37차: 5레벨마다 이동 +1%, 최대 20 */ hpPerCon: 6, conPerDef: 3, conPerRegen: 1, resetGoldPerLevel: 1000 },
   // 8차 레벨 보상(한 번만, [내 정보] 창 보상 탭)
   levelRewards: [
     { level: 5, gold: 0, items: [{ id: 'potion', count: 30 }, { id: 'returnScroll', count: 3 }, { id: 'helm1', count: 1 }] },
@@ -677,18 +677,20 @@ export default {
     { id: 'exp', item: 'expScroll', name: '경험치', durationMs: 1800000, expPct: 50, desc: '30분 동안 처치 경험치 +50%' },
   ],
   buffStackMax: 3,
+  // 37차: 레벨이 높은 변신일수록 공격·이동이 모두 빠르고, attackPct는 무기 최소 간격에도 곱한다(morph.applyMorph)
   // 11차 변신(변신 주문서 → 목록에서 고름). attackPct = 공격 간격 %(−는 빠름), movePct = 이동 속도 %, dmgPct·critPct는 더함.
   // 변신할 때 무작위 능력치 1개(morphRolls 네 가지 중 하나를 같은 확률로, 값도 범위 안 같은 확률). 겉모습은 색(tint)·빛·이름표
   morphDurationMs: 1200000,
   morphRolls: { str: [2, 6], dex: [2, 6], crit: [2, 5], hit: [3, 8] },
   morphs: [
-    { id: 'skeleton', name: '해골 전사', level: 1, attackPct: -5, movePct: 5, tint: 0xe8e4d8, glow: 0xd8d4c0, desc: '공격 간격 −5% · 이동 +5%' },
-    { id: 'werewolf', name: '늑대인간', level: 10, attackPct: -5, movePct: 25, tint: 0xc8a070, glow: 0xe0b060, desc: '이동 +25% · 공격 간격 −5%' },
-    { id: 'orc', name: '오크 투사', level: 15, attackPct: -10, movePct: 5, dmgPct: 5, tint: 0x90c070, glow: 0x80d060, desc: '공격 간격 −10% · 이동 +5% · 피해 +5%' },
-    { id: 'darkelf', name: '다크엘프', level: 22, attackPct: -12, movePct: 10, critPct: 3, tint: 0xb090e0, glow: 0xa070ff, desc: '공격 간격 −12% · 이동 +10% · 치명 +3%' },
-    { id: 'deathknight', name: '데스나이트', level: 30, attackPct: -15, movePct: 10, dmgPct: 8, tint: 0xff8080, glow: 0xff4040, desc: '공격 간격 −15% · 이동 +10% · 피해 +8%' },
-    { id: 'wraithking', name: '망령 기사왕', level: 38, attackPct: -18, movePct: 15, dmgPct: 10, tint: 0x9fd8ff, glow: 0x60b0ff, desc: '공격 간격 −18% · 이동 +15% · 피해 +10%' },
-    { id: 'frostknight', name: '서리 용기사', level: 45, attackPct: -20, movePct: 15, dmgPct: 12, tint: 0xd8f4ff, glow: 0x9fe8ff, desc: '공격 간격 −20% · 이동 +15% · 피해 +12%', p21: true }, // 21차
+    { id: 'skeleton', name: '해골 전사', level: 1, attackPct: -5, movePct: 10, tint: 0xe8e4d8, glow: 0xd8d4c0, desc: '공격 간격 −5% · 이동 +10%' },
+    { id: 'werewolf', name: '늑대인간', level: 10, attackPct: -8, movePct: 25, tint: 0xc8a070, glow: 0xe0b060, desc: '이동 +25% · 공격 간격 −8%' },
+    { id: 'orc', name: '오크 투사', level: 15, attackPct: -11, movePct: 28, dmgPct: 5, tint: 0x90c070, glow: 0x80d060, desc: '공격 간격 −11% · 이동 +28% · 피해 +5%' },
+    { id: 'darkelf', name: '다크엘프', level: 22, attackPct: -14, movePct: 32, critPct: 3, tint: 0xb090e0, glow: 0xa070ff, desc: '공격 간격 −14% · 이동 +32% · 치명 +3%' },
+    { id: 'deathknight', name: '데스나이트', level: 30, attackPct: -17, movePct: 36, dmgPct: 8, tint: 0xff8080, glow: 0xff4040, desc: '공격 간격 −17% · 이동 +36% · 피해 +8%' },
+    { id: 'wraithking', name: '망령 기사왕', level: 38, attackPct: -20, movePct: 40, dmgPct: 10, tint: 0x9fd8ff, glow: 0x60b0ff, desc: '공격 간격 −20% · 이동 +40% · 피해 +10%' },
+    { id: 'frostknight', name: '서리 용기사', level: 45, attackPct: -24, movePct: 45, dmgPct: 12, tint: 0xd8f4ff, glow: 0x9fe8ff, desc: '공격 간격 −24% · 이동 +45% · 피해 +12%', p21: true }, // 21차
+    { id: 'lavalord', name: '용암 군주', level: 55, attackPct: -28, movePct: 50, dmgPct: 14, tint: 0xffb070, glow: 0xff5010, desc: '공격 간격 −28% · 이동 +50% · 피해 +14%', p37: true }, // 37차
   ],
   // 11차 고급 강화: k단계 확률(1·2·3), 도착 단계가 안전을 넘으면 그 단계의 일반 확률로 성공/파괴
   blessed: { weights: [50, 30, 20], weaponScroll: 'weaponScrollB', armorScroll: 'armorScrollB' },
