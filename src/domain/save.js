@@ -40,7 +40,8 @@ import { balForSave, classBal, canWield, isClassId, CLASS_SINCE } from './classe
 // 22 = 2026-12-26 33차: 바깥 지역(lake·glen)·새 몬스터·상자 id(p33). 모양은 v21 그대로. 21 → 22는 v21 규칙(no33)으로 검사한 뒤 번호만
 // 23 = 2026-12-26 34차: 얼음 동굴(icecave)·새 몬스터·상자 id(p34). 모양은 v22 그대로. 22 → 23은 v22 규칙(no34)으로 검사한 뒤 번호만
 // 24 = 2026-12-26 35차: 레벨 제한 없음(51 이상). 모양은 v23 그대로. 23 → 24는 v23 규칙(no35: 최대 50)으로 검사한 뒤 번호만
-export const SAVE_VERSION = 24;
+// 25 = 2026-12-26 36차: 불타는 협곡(canyon)·새 몬스터·상자·용암강 장비(p36)·55/60 보상. 모양은 v24 그대로. 24 → 25는 v24 규칙(no36)으로 검사한 뒤 번호만
+export const SAVE_VERSION = 25;
 const KEYS = ['hwantasy.A', 'hwantasy.B'];
 export const V1_BACKUP_KEY = 'hwantasy.v1backup';
 export const V2_BACKUP_KEY = 'hwantasy.v2backup';
@@ -63,9 +64,10 @@ export const V20_BACKUP_KEY = 'hwantasy.v20backup'; // 32차
 export const V21_BACKUP_KEY = 'hwantasy.v21backup'; // 33차
 export const V22_BACKUP_KEY = 'hwantasy.v22backup'; // 34차
 export const V23_BACKUP_KEY = 'hwantasy.v23backup'; // 35차
+export const V24_BACKUP_KEY = 'hwantasy.v24backup'; // 36차
 export const V18_BACKUP_KEY = 'hwantasy.v18backup'; // 27차
 export const V17_BACKUP_KEY = 'hwantasy.v17backup'; // 26차 ⑤ #4: 저장 구조가 크게 바뀌므로 v16·v17 원문도 보관해야만 덮어쓴다
-const BACKUP_KEYS = { 1: V1_BACKUP_KEY, 2: V2_BACKUP_KEY, 3: V3_BACKUP_KEY, 4: V4_BACKUP_KEY, 5: V5_BACKUP_KEY, 6: V6_BACKUP_KEY, 7: V7_BACKUP_KEY, 8: V8_BACKUP_KEY, 9: V9_BACKUP_KEY, 10: V10_BACKUP_KEY, 11: V11_BACKUP_KEY, 12: V12_BACKUP_KEY, 13: V13_BACKUP_KEY, 14: V14_BACKUP_KEY, 15: V15_BACKUP_KEY, 16: V16_BACKUP_KEY, 17: V17_BACKUP_KEY, 18: V18_BACKUP_KEY, 19: V19_BACKUP_KEY, 20: V20_BACKUP_KEY, 21: V21_BACKUP_KEY, 22: V22_BACKUP_KEY, 23: V23_BACKUP_KEY };
+const BACKUP_KEYS = { 1: V1_BACKUP_KEY, 2: V2_BACKUP_KEY, 3: V3_BACKUP_KEY, 4: V4_BACKUP_KEY, 5: V5_BACKUP_KEY, 6: V6_BACKUP_KEY, 7: V7_BACKUP_KEY, 8: V8_BACKUP_KEY, 9: V9_BACKUP_KEY, 10: V10_BACKUP_KEY, 11: V11_BACKUP_KEY, 12: V12_BACKUP_KEY, 13: V13_BACKUP_KEY, 14: V14_BACKUP_KEY, 15: V15_BACKUP_KEY, 16: V16_BACKUP_KEY, 17: V17_BACKUP_KEY, 18: V18_BACKUP_KEY, 19: V19_BACKUP_KEY, 20: V20_BACKUP_KEY, 21: V21_BACKUP_KEY, 22: V22_BACKUP_KEY, 23: V23_BACKUP_KEY, 24: V24_BACKUP_KEY };
 // v3 보스 키(고정). 보스를 더 늘리면 버전을 올리고 변환을 추가한다
 export const V3_BOSSES = ['boss', 'lich'];
 export const V15_BOSSES = ['boss', 'lich', 'drake']; // 21차
@@ -244,8 +246,28 @@ export const no35 = b => {
   const { post, gapLevel, simLevel, ...old } = b.progression;
   return { ...b, progression: { ...old, maxLevel: Math.min(old.maxLevel, 50) } };
 };
+// 36차: v24 이하 규칙 = 불타는 협곡·용암강(p36)·6등급 세트·50 넘는 보상 없음(여러 번 써도 같음). 늘 no35보다 먼저. 표시는 어느 하나만 남아 있어도 모두 뺀다
+export const no36 = b => {
+  const keep = list => list?.filter(x => !x.p36), has = list => !!list?.some(x => x.p36);
+  const gear = new Set([...(b.weapons ?? []), ...(b.armors ?? []), ...(b.consumables ?? [])].filter(d => d.p36).map(d => d.id));
+  const maps = new Set(['canyon']), mons = new Set(['lavahound', 'scalelancer', 'lavagiant']), sets = new Set(['wpn6', 'top6', 'low6', 'rare6', 'named7']); // ⑦ #1: 정의가 먼저 빠진 밸런스에서도 알아보게 이름으로
+  const drop = o => Object.fromEntries(Object.entries(o).filter(([id]) => !maps.has(id))), inMap = id => maps.has(id.replace(/\d+$/, ''));
+  if (!gear.size && !has(b.monsters) && !b.codex?.some(c => sets.has(c.id)) && !b.titles?.some(t => mons.has(t.mon)) && !has(b.maps) && !has(b.teleport) && !b.sets?.some(s => s.tier > 5) && !b.levelRewards?.some(r => r.level > 50) && !b.chest?.ids.some(inMap) && !(b.quest && 'canyon' in b.quest.count)) return b;
+  const out = { ...b };
+  for (const k of ['weapons', 'armors', 'consumables', 'maps', 'teleport']) if (b[k]) out[k] = keep(b[k]);
+  if (b.monsters) out.monsters = keep(b.monsters).map(m => (m.drops.some(d => (d.pool ?? [d.id]).some(id => gear.has(id))) ? { ...m, drops: m.drops.filter(d => !(d.pool ?? [d.id]).some(id => gear.has(id))) } : m));
+  if (b.codex) out.codex = b.codex.filter(c => !sets.has(c.id));
+  if (b.titles) out.titles = b.titles.filter(t => t.kind !== 'kills' || !mons.has(t.mon));
+  if (b.quest) out.quest = { ...b.quest, count: drop(b.quest.count) };
+  if (b.chest) out.chest = { ...b.chest, ids: b.chest.ids.filter(id => !inMap(id)), from: drop(b.chest.from) };
+  if (b.sets) out.sets = b.sets.filter(s => s.tier <= 5);
+  if (b.levelRewards) out.levelRewards = b.levelRewards.filter(r => r.level <= 50);
+  return out;
+};
 export const balFor = (bal, version) => {
   bal = bal?.classBase ?? bal; // ⑤ #8: 직업 보기를 넘겨도 원래 밸런스에서 고른다
+  if (version === 25) return bal;
+  bal = no36(bal); // 36차: 24 이하는 모두 협곡·용암강 없음
   if (version === 24) return bal;
   bal = no35(bal); // 35차: 23 이하는 모두 최대 50
   if (version === 23) return bal;
@@ -360,6 +382,7 @@ const validHero = (h, version) => isRecord(h) && Object.getPrototypeOf(h) === Ob
 export function validate(save, bal, version = SAVE_VERSION) {
   bal = bal?.classBase ?? bal;
   if (version < 18 || !isRecord(save) || save.version !== version) return validateOne(save, bal, version); // 27차: v18·v19 모두 계정 검사
+  if (version < 25) bal = no36(bal); // 36차
   if (version < 24) bal = no35(bal); // 35차
   if (version < 23) bal = no34(bal); // 34차
   if (version < 22) bal = no33(bal); // 33차
@@ -395,6 +418,7 @@ export function validate(save, bal, version = SAVE_VERSION) {
   return { ok: errors.length === 0, errors };
 }
 function validateOne(save, bal, version) {
+  if (version < 25 && isRecord(bal)) bal = no36(bal); // 36차
   if (version < 24 && isRecord(bal?.progression)) bal = no35(bal); // 35차
   if (version < 23 && Array.isArray(bal?.monsters) && Array.isArray(bal.maps)) bal = no34(bal); // 34차
   if (version < 22 && Array.isArray(bal?.monsters) && Array.isArray(bal.maps)) bal = no33(bal); // 33차
@@ -453,6 +477,7 @@ function validateOne(save, bal, version) {
       if (def.p26 && version < 18) bad('옛 버전 기록에 26차 아이템이 있습니다'); // 26차
       if (def.p27 && version < 19) bad('옛 버전 기록에 27차 아이템이 있습니다'); // 27차
       if (def.p28 && version < 20) bad('옛 버전 기록에 28차 아이템이 있습니다'); // 28차
+      if (def.p36 && version < 25) bad('옛 버전 기록에 36차 아이템이 있습니다'); // 36차
       if (!integer(item.count, 1, gear ? 1 : bal.inventory.stackMax)) bad('아이템 수량이 올바르지 않습니다');
       if (gear ? !integer(item.enchant, 0, enchantRule(def, bal).max) : item.enchant !== undefined) bad('아이템 강화 단계가 올바르지 않습니다');
       // 13차: 잠금은 v9 장비에만, 값은 true만(없으면 안 잠김)
@@ -776,7 +801,15 @@ function v23to24(save, bal) {
   next.version = 24;
   return next;
 }
-const STEPS = { 16: v16to17, 17: v17to18, 18: v18to19, 19: v19to20, 20: v20to21, 21: v21to22, 22: v22to23, 23: v23to24 };
+// 24→25(36차): v24 규칙(협곡·용암강 없음)으로 검사한 뒤 번호만
+function v24to25(save, bal) {
+  const check = validate(save, balFor(bal, 24), 24);
+  if (!check.ok) throw new TypeError(`버전 24 저장 검사 실패: ${check.errors.join('; ')}`);
+  const next = clone(save);
+  next.version = 25;
+  return next;
+}
+const STEPS = { 16: v16to17, 17: v17to18, 18: v18to19, 19: v19to20, 20: v20to21, 21: v21to22, 22: v22to23, 23: v23to24, 24: v24to25 };
 export function migrate(save, bal = defaultBalance) {
   if (!isRecord(save)) throw new TypeError('지원하지 않는 저장 버전입니다');
   bal = bal?.classBase ?? bal;

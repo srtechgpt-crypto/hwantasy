@@ -3,7 +3,7 @@
 import { RANGED } from '../domain/classes.js'; // 26차 활·27차 지팡이 사거리
 import { bal } from '../cbal.js'; // 26차: 지금 캐릭터 직업으로 본 밸런스(게임 시작 때 정함)
 import { clsOf, className } from '../domain/classes.js';
-import { buildWorld, TILE, W, H, mapIdAt, regionName, inBossRoom, BOSS_ROOMS, bossRoomOf, NPCS, TINTS, REGIONS, H0, STAIRS, CHESTS } from '../../data/maps.js';
+import { buildWorld, TILE, W, H, ICE_W, mapIdAt, regionName, inBossRoom, BOSS_ROOMS, bossRoomOf, NPCS, TINTS, REGIONS, H0, STAIRS, CHESTS } from '../../data/maps.js';
 import { makeRng } from '../domain/rng.js';
 import * as prog from '../domain/progression.js';
 import * as combat from '../domain/combat.js';
@@ -27,7 +27,7 @@ import { fmtGold } from '../ui/format.js';
 import { createMinimap } from '../ui/minimap.js';
 import { loadPrefs, savePrefs } from '../ui/prefs.js';
 import { G, hud, josa } from '../state.js';
-import { preloadLook, buildLook, fadeTall, cullProps, isFlower, hasImg, monPose, bossPose, MON_ART, BOSS_ART, MON_ORIGIN, TENTS, LOOK_END } from './look.js'; // 29·30차 새 그림(보기만)
+import { preloadLook, buildLook, fadeTall, cullProps, lavaFx, isFlower, hasImg, monPose, bossPose, MON_ART, BOSS_ART, MON_ORIGIN, TENTS, LOOK_END } from './look.js'; // 29·30차 새 그림(보기만)
 import { createSound, musicFor } from '../ui/sound.js';
 
 const SPEED = 70;            // 기사 이동 속도(px/초) — 2026-10-13 대표님 의견으로 56→70
@@ -39,7 +39,7 @@ const RESPAWN_MS = 15000;
 const GROUND_ITEM_MS = 60000; // 땅에 떨어진 돈·아이템이 남는 시간(게임 시계)
 const PICKUP_RANGE = 12;      // 기사 발이 이만큼 가까우면 줍는다(px)
 const ITEM_SKIP_MS = 20000;   // 자동 사냥이 3초 동안 다가가지 못한 떨어진 것은 이 시간 동안 건너뜀
-const UNDER_PARTS = [[24, 140], [140, 264], [264, W]]; // 아래층: 호숫가·골짜기 | 갱도·묘지 | 얼음 동굴(가로 칸)
+const UNDER_PARTS = [[24, 140], [140, 264], [264, ICE_W], [ICE_W, W]]; // 아래층: 호숫가·골짜기 | 갱도·묘지 | 얼음 동굴 | 불타는 협곡(가로 칸)
 const ACTIVE_MIN = 26 * TILE; // 기사에서 이보다 먼 몬스터는 쉰다(폰 부담 줄이기). 화면이 넓으면 fitZoom이 늘린다
 const BIG_SCREEN = 1100;      // 짧은 변이 이보다 크면(태블릿·PC) 기본 3배, 그 밖(폰·폴드)은 기본 2배
 const AUTO_RESUME_MS = 400;   // 자동 사냥 중 조이스틱에서 손을 떼고 다시 자동으로 움직이기까지
@@ -63,6 +63,7 @@ const MON_KEYS = {
   minecart: 'm_crab', molefiend: 'm_mouse', bonesoldier: 'm_skull', gravekeeper: 'm_warden', // 32차(새 그림이 없을 때만 쓰는 대신 그림)
   reedturtle: 'm_crab', bladefly: 'm_nightwing', capling: 'm_jelly', sporemoth: 'm_nightwing', // 33차
   frostling: 'm_icesprite', icegolem: 'm_frostbeetle', // 34차
+  lavahound: 'm_raccoon', scalelancer: 'm_warden', lavagiant: 'm_ember', // 36차
 };
 const MON_FRAME = { lich: 48, drake: 64 }; // 그림 한 칸 크기(없으면 16). 기사왕은 PixelLab 48×48 칸, 서리 용은 64×64 칸(발끝 = 칸 바닥)
 // 먼저 덤비는 몬스터. 4차 성터 몬스터는 공격이 세서(한 마리씩 싸우는 시뮬레이터 기준으로 맞춤) 먼저 덤비지 않고, 때리면 반격한다
@@ -263,7 +264,7 @@ export class WorldScene extends Phaser.Scene {
   // 32차: 카메라는 지금 있는 층(땅 위·지하)만 보여 준다
   setFloor() {
     const f = floorOf(this.knight.y), tx = this.knight.x / TILE;
-    const [a, b] = !f ? [0, W] : UNDER_PARTS.find(([, end]) => tx < end) ?? UNDER_PARTS.at(-1); // 34차: 아래층은 서로 안 이어진 세 덩어리 — 벽 너머 옆 덩어리가 비치지 않게
+    const [a, b] = !f ? [0, ICE_W] : UNDER_PARTS.find(([, end]) => tx < end) ?? UNDER_PARTS.at(-1); // 34차: 아래층은 서로 안 이어진 세 덩어리 — 벽 너머 옆 덩어리가 비치지 않게
     if (f === this.floor && a === this.camLeft) return;
     this.floor = f; this.camLeft = a;
     this.cameras.main.setBounds(a * TILE, f ? H0 * TILE : 0, (b - a) * TILE, (f ? H - H0 : H0) * TILE);
@@ -741,6 +742,7 @@ export class WorldScene extends Phaser.Scene {
       const c = this.cameras.main, w = c.width / 2, h = c.height / 2, b = c.useBounds;
       cullProps(this.look, (b ? c.clampX(this.knight.x - w) : this.knight.x - w) + w, w / c.zoom, (b ? c.clampY(this.knight.y - h) : this.knight.y - h) + h, h / c.zoom);
     }
+    if (this.look) lavaFx(this, this.look, this.region === 'canyon', this.cameras.main.worldView, performance.now()); // 36차
     if (this.look && this.knight.x < (LOOK_END + 2) * TILE) fadeTall(this.look.tall, this.knight.x, this.knight.y);
 
     this.updateMonsters(dt, now);
@@ -1646,7 +1648,7 @@ export class WorldScene extends Phaser.Scene {
     let tx = x + Math.cos(ang) * r, ty = y + Math.sin(ang) * r * 0.7;
     if (this.blocked(tx, ty)) { tx = x; ty = y; }
     const sprite = kind === 'gold'
-      ? this.add.image(x, y, 'coin').setScale(count >= 100 ? 2.4 : 1.9)
+      ? this.add.image(x, y, 'coin').setScale(count >= 100 ? 1.15 : 0.9) // 36차: 12×12 금화
       : this.add.image(x, y, `ic_${id}`).setScale(0.75);
     sprite.setDepth(9);
     // 10차: 희귀는 땅에서 반짝임(크기 숨쉬기) + 알림

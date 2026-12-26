@@ -6,7 +6,8 @@ const COLS = 28;
 const t = (c, r) => r * COLS + c;
 
 export const TILE = 16;
-export const W = 324;
+export const W = 384; // 36차: 324 → 384(동쪽 끝 아래층 = 불타는 협곡, 위층은 아직 막힘)
+export const ICE_W = 324; // 21~35차의 폭(이 안쪽은 바꾸지 않는다)
 export const OLD_W = 204; // 3차까지의 폭(이 안쪽은 모양을 바꾸지 않는다)
 export const RUIN_W = 264; // 4차~20차의 폭(21차: 이 안쪽은 굴 칸 말고 바꾸지 않는다)
 export const H0 = 44; // 31차까지의 높이(이 위쪽은 모양을 바꾸지 않는다)
@@ -20,12 +21,13 @@ export const REGIONS = [
   { id: 'forest', name: '그늘 숲', x0: 84, x1: 140 },
   { id: 'mine', name: '잿돌 폐광', x0: 140, x1: OLD_W },
   { id: 'ruin', name: '망자의 성터', x0: OLD_W, x1: RUIN_W }, // 21차 ⑤ #8: 서리 봉우리와 겹치지 않게
-  { id: 'frost', name: '서리 봉우리', x0: RUIN_W, x1: W },
+  { id: 'frost', name: '서리 봉우리', x0: RUIN_W, x1: ICE_W },
   { id: 'shaft', name: '무너진 갱도', x0: 140, x1: OLD_W, y0: H0, y1: H }, // 32차 지하(아래쪽 층)
   { id: 'crypt', name: '지하 묘지', x0: OLD_W, x1: RUIN_W, y0: H0, y1: H },
   { id: 'lake', name: '갈대 호숫가', x0: 24, x1: 84, y0: H0, y1: H }, // 33차(아래층이지만 바깥 — 어둡지 않음)
   { id: 'glen', name: '버섯 골짜기', x0: 84, x1: 140, y0: H0, y1: H },
-  { id: 'icecave', name: '얼음 동굴', x0: RUIN_W, x1: W, y0: H0, y1: H }, // 34차
+  { id: 'icecave', name: '얼음 동굴', x0: RUIN_W, x1: ICE_W, y0: H0, y1: H }, // 34차
+  { id: 'canyon', name: '불타는 협곡', x0: ICE_W, x1: W, y0: H0, y1: H }, // 36차(바깥 — 어둡지 않음)
 ].map(r => ({ y0: 0, y1: H0, ...r }));
 // 32차 계단: 조이스틱으로 (x, y) 칸 가운데를 밟으면 to 칸으로. 걸을 수 있는 칸 위에 그림만 얹는다(옛 지도 칸은 그대로)
 export const STAIRS = [
@@ -40,6 +42,8 @@ export const STAIRS = [
   { id: 'glenUp', kind: 'up', look: 'steps', x: 132, y: 47, to: { x: 96, y: 41 } },
   { id: 'frostDown', kind: 'down', look: 'icestep', x: 283, y: 40, to: { x: 274, y: 50 } }, // 34차
   { id: 'caveUp', kind: 'up', look: 'icestep', x: 274, y: 47, to: { x: 283, y: 37 } },
+  { id: 'caveDown', kind: 'down', look: 'lavastep', x: 318, y: 70, to: { x: 334, y: 66 } }, // 36차
+  { id: 'canyonUp', kind: 'up', look: 'lavastep', x: 330, y: 66, to: { x: 314, y: 70 } },
 ];
 // 32차 보물 상자(칸). 다시 닫히는 시간·보상은 balance.chest
 export const CHESTS = [
@@ -48,11 +52,14 @@ export const CHESTS = [
   { id: 'lake1', map: 'lake', x: 28, y: 83 }, { id: 'lake2', map: 'lake', x: 54, y: 63 }, { id: 'lake3', map: 'lake', x: 79, y: 48 }, // 33차(lake2 = 호수 가운데 섬)
   { id: 'glen1', map: 'glen', x: 88, y: 49 }, { id: 'glen2', map: 'glen', x: 88, y: 82 }, { id: 'glen3', map: 'glen', x: 132, y: 81 },
   { id: 'icecave1', map: 'icecave', x: 270, y: 82 }, { id: 'icecave2', map: 'icecave', x: 298, y: 66 }, { id: 'icecave3', map: 'icecave', x: 318, y: 50 }, // 34차(icecave2 = 언 호수의 섬)
+  { id: 'canyon1', map: 'canyon', x: 338, y: 82 }, { id: 'canyon2', map: 'canyon', x: 369, y: 65 }, { id: 'canyon3', map: 'canyon', x: 378, y: 49 }, // 36차(canyon2 = 용암 호수의 섬)
 ];
 // 33차 호수의 나무다리 두 개(섬 양쪽). x0~x1(끝 미포함)은 걸을 수 있는 물 칸
 export const LAKE_BRIDGES = [{ x0: 38, x1: 49, y0: 65, y1: 68 }, { x0: 59, x1: 70, y0: 65, y1: 68 }];
 // 34차 언 호수의 얼음 다리(서쪽에서만 섬으로)
 export const ICE_BRIDGES = [{ x0: 288, x1: 296, y0: 66, y1: 69 }];
+// 36차 돌다리: 용암 강 둘, 용암 호수의 섬(서쪽에서만)
+export const LAVA_BRIDGES = [{ x0: 352, x1: 359, y0: 54, y1: 57 }, { x0: 348, x1: 355, y0: 76, y1: 79 }, { x0: 361, x1: 367, y0: 65, y1: 68 }];
 // 보스 방 안쪽(칸). 입구는 각 방 왼쪽 벽의 y 20~23. id = 보스 몬스터 id
 export const BOSS_ROOMS = [
   { id: 'boss', name: '큰울림의 방', x0: 190, x1: 202, y0: 14, y1: 30 },
@@ -82,6 +89,7 @@ export const TELEPORTS = [
   { id: 'lake', x: 30 * TILE + 8, y: 50 * TILE + 8 }, // 33차
   { id: 'glen', x: 132 * TILE + 8, y: 50 * TILE + 8 },
   { id: 'icecave', x: 274 * TILE + 8, y: 50 * TILE + 8 }, // 34차
+  { id: 'canyon', x: 334 * TILE + 8, y: 66 * TILE + 8 }, // 36차
 ];
 
 // 마을 NPC(칸). kind는 창 종류
@@ -131,6 +139,7 @@ export const TINTS = {
   crypt: { ground: 0x6f8790, deco: 0x8aa2aa },
   glen: { ground: 0x5f8f86, deco: 0x86b0a8 }, // 33차
   icecave: { ground: 0x7fa6c8, deco: 0xa8cce6 }, // 34차
+  canyon: { ground: 0x7a5a52, deco: 0xc08468 }, // 36차
 };
 
 // 사냥 구역(칸). 보스 방은 따로
@@ -158,6 +167,9 @@ export const ZONES = [
   // 34차
   { id: 'caveNear', mapId: 'icecave', x0: 268, x1: 292, y0: 48, y1: 86, monsters: ['frostling', 'frostling', 'icegolem'], count: 18 },
   { id: 'caveFar', mapId: 'icecave', x0: 296, x1: 320, y0: 48, y1: 86, monsters: ['icegolem', 'frostling'], count: 15 },
+  // 36차: 계단 쪽은 약한 것, 강 건너는 센 것
+  { id: 'canyonNear', mapId: 'canyon', x0: 328, x1: 348, y0: 48, y1: 86, monsters: ['lavahound', 'lavahound', 'scalelancer'], count: 18 },
+  { id: 'canyonFar', mapId: 'canyon', x0: 359, x1: 381, y0: 48, y1: 86, monsters: ['scalelancer', 'lavagiant'], count: 16 },
 ];
 
 function rng(seed) {
@@ -201,22 +213,22 @@ function buildFrost({ ground, deco, over, solid, place, free, onPath }) {
   const putF = (name, x, y) => {
     const o = FROST_OBJECTS[name];
     for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) {
-      if (y + j < 0 || y + j >= H0 || x + i < 0 || x + i >= W) continue;
+      if (y + j < 0 || y + j >= H0 || x + i < 0 || x + i >= ICE_W) continue;
       const idx = t(o.c + i, o.r + j);
       if (j >= o.h - o.solidRows) { deco[y + j][x + i] = idx; solid[y + j][x + i] = true; } else over[y + j][x + i] = idx;
     }
   };
   const inRect = (x, y, w, h, R) => x < R.x1 && x + w > R.x0 && y < R.y1 && y + h > R.y0;
-  for (let y = 0; y < H0; y++) for (let x = RUIN_W; x < W; x++) ground[y][x] = SNOW[Math.floor(fr() * SNOW.length)];
+  for (let y = 0; y < H0; y++) for (let x = RUIN_W; x < ICE_W; x++) ground[y][x] = SNOW[Math.floor(fr() * SNOW.length)];
   for (let y = FROST_PATH.y0 + 2; y < FROST_PATH.y1 - 2; y++) for (let x = FROST_PATH.x0; x < FROST_PATH.x1; x++) ground[y][x] = STONE;
   // 위아래·오른쪽 끝 벽(얼음 바위), 서리 용의 둥지(입구 = 왼쪽 벽 y 20~23)
-  for (let x = RUIN_W; x < W; x += 2) { putF('iceRock', x, 0); putF('iceRock', x, H0 - 2); }
-  for (let y = 2; y < H0 - 2; y += 2) putF('iceRock', W - 2, y);
+  for (let x = RUIN_W; x < ICE_W; x += 2) { putF('iceRock', x, 0); putF('iceRock', x, H0 - 2); }
+  for (let y = 2; y < H0 - 2; y += 2) putF('iceRock', ICE_W - 2, y);
   const R3 = BOSS_ROOMS[2];
   for (let y = R3.y0 - 2; y < R3.y1 + 2; y += 2) if (y + 2 <= 20 || y >= 24) putF('iceRock', R3.x0 - 2, y);
-  for (let x = R3.x0 - 2; x < W - 2; x += 2) { putF('iceRock', x, R3.y0 - 2); putF('iceRock', x, R3.y1); }
-  for (let y = 2; y < R3.y0 - 2; y += 2) for (let x = R3.x0 - 2; x < W - 2; x += 2) if (free(x, y, 2, 2)) putF('iceRock', x, y);
-  for (let y = R3.y1 + 2; y < H0 - 2; y += 2) for (let x = R3.x0 - 2; x < W - 2; x += 2) if (free(x, y, 2, 2)) putF('iceRock', x, y);
+  for (let x = R3.x0 - 2; x < ICE_W - 2; x += 2) { putF('iceRock', x, R3.y0 - 2); putF('iceRock', x, R3.y1); }
+  for (let y = 2; y < R3.y0 - 2; y += 2) for (let x = R3.x0 - 2; x < ICE_W - 2; x += 2) if (free(x, y, 2, 2)) putF('iceRock', x, y);
+  for (let y = R3.y1 + 2; y < H0 - 2; y += 2) for (let x = R3.x0 - 2; x < ICE_W - 2; x += 2) if (free(x, y, 2, 2)) putF('iceRock', x, y);
   for (let y = R3.y0; y < R3.y1; y++) for (let x = R3.x0; x < R3.x1; x++) ground[y][x] = t(20, 19);
   place('sign', R3.x0 - 4, 19);
   // 눈밭 물건: 굴 출구·순간이동 자리(FROST_PATH)와 보스 방 앞길은 비운다
@@ -349,7 +361,7 @@ function buildIce({ ground, deco, over, solid }) {
   for (let y = 65; y < 70; y++) for (let x = 288; x < 296; x++) { ground[y][x] = WATER; solid[y][x] = true; }
   for (let y = 62; y < 73; y++) for (let x = 293; x < 304; x++) if (((x - 298) / 3.4) ** 2 + ((y - 67) / 3.2) ** 2 < 1) { ground[y][x] = pick(CAVE_FLOOR); solid[y][x] = false; }
   for (const b of ICE_BRIDGES) for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) { solid[y][x] = false; }
-  const keep = [...STAIRS.flatMap(v => [v, v.to]), ...CHESTS].filter(v => v.y >= H0 && v.x >= C.x0);
+  const keep = [...STAIRS.filter(v => !['caveDown', 'canyonUp'].includes(v.id)).flatMap(v => [v, v.to]), ...CHESTS].filter(v => v.y >= H0 && v.x >= C.x0); // 36차 계단은 다 만든 동굴의 빈 칸에 얹음
   const clear = (x, y, w, h) => {
     for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) if (solid[j][i] || deco[j][i] >= 0 || over[j][i] >= 0 || ground[j][i] === WATER) return false;
     return !(x + w > 283 && x < 289 && y + h > 64 && y < 71) && !keep.some(v => x + w > v.x - 2 && x < v.x + 3 && y + h > v.y - 2 && y < v.y + 3);
@@ -362,16 +374,50 @@ function buildIce({ ground, deco, over, solid }) {
   for (let y = C.y0; y < C.y1; y++) for (let x = C.x0; x < C.x1; x++) if (!solid[y][x] && !seen.has(y * W + x)) { if (deco[y][x] < 0 && over[y][x] < 0) put('stone', x, y); else solid[y][x] = true; }
 }
 
+// 36차 불타는 협곡(별도 난수, x 324~383·y 44~87만). 바위산 사이 넓은 골짜기, 가운데를 남북으로 가르는 용암 강, 동쪽에 용암 호수와 섬
+function buildCanyon({ ground, deco, over, solid }) {
+  const cr = rng(20261236), pick = a => a[Math.floor(cr() * a.length)], C = REGIONS.find(r => r.id === 'canyon');
+  const put = (name, x, y) => {
+    const o = OBJECTS[name];
+    for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) {
+      const idx = t(o.c + i, o.r + j);
+      if (j >= o.h - o.solidRows) { deco[y + j][x + i] = idx; solid[y + j][x + i] = true; } else over[y + j][x + i] = idx;
+    }
+  };
+  for (let y = C.y0; y < C.y1; y++) for (let x = C.x0; x < C.x1; x++) { ground[y][x] = pick(CAVE_FLOOR); solid[y][x] = false; }
+  const river = y => 353.5 + 2.2 * Math.sin((y - 44) * 0.16), isle = (x, y) => ((x - 369.5) / 3.6) ** 2 + ((y - 66.5) / 3.3) ** 2 < 1;
+  const lake = (x, y) => { const a = Math.atan2(y - 66.5, x - 369.5); return ((x - 369.5) / 7.6) ** 2 + ((y - 66.5) / 6.4) ** 2 < 1 + 0.08 * Math.sin(a * 5) + 0.06 * Math.sin(a * 3 + 2); };
+  const lava = (x, y) => y >= C.y0 && y < C.y1 && (Math.abs(x + 0.5 - river(y)) < 2.6 + 0.5 * Math.sin(y * 0.7) || (lake(x, y) && !isle(x, y)));
+  const GLADES = [[333, 66, 7.5], [338, 53, 7.5], [337, 80, 7.5], [345, 66, 7], [344, 78, 6], [364, 53, 7], [376, 51, 6.5], [369, 66, 12.5], [365, 80, 7], [376, 79, 7]];
+  const LINES = [[338, 53, 333, 66], [333, 66, 337, 80], [338, 55, 364, 55.5], [337, 78, 365, 77.5], [364, 53, 376, 51], [376, 51, 379, 66], [365, 80, 376, 79], [376, 79, 379, 66], [364, 53, 361, 66], [361, 66, 364, 80]];
+  const open = (x, y) => GLADES.some(([a, b, r]) => Math.hypot(x - a, y - b) < r) || LINES.some(([a, b, c, d]) => { const k = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))); return Math.hypot(x - a - k * (c - a), y - b - k * (d - b)) < 3.4; });
+  for (let y = C.y0; y < C.y1; y++) for (let x = C.x0; x < C.x1; x++) if (lava(x, y)) { ground[y][x] = WATER; solid[y][x] = true; }
+  for (const b of LAVA_BRIDGES) for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) { ground[y][x] = WATER; solid[y][x] = false; } // 다리 밑은 늘 용암
+  const wet = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (ground[j][i] === WATER) return true; return false; };
+  for (let y = C.y0; y < C.y1; y += 2) for (let x = C.x0; x < C.x1; x += 2) if ((x < C.x0 + 2 || x >= C.x1 - 2 || y < C.y0 + 2 || y >= C.y1 - 2 || !open(x + 1, y + 1)) && !wet(x, y, 2, 2)) put('wallRock', x, y);
+  const keep = [...STAIRS.flatMap(v => [v, v.to]), ...CHESTS].filter(v => v.y >= H0 && v.x >= C.x0);
+  const clear = (x, y, w, h) => {
+    for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) if (solid[j][i] || deco[j][i] >= 0 || over[j][i] >= 0 || ground[j][i] === WATER) return false;
+    return !LAVA_BRIDGES.some(b => x + w > b.x0 - 4 && x < b.x1 + 4 && y + h > b.y0 - 1 && y < b.y1 + 1) && !keep.some(v => x + w > v.x - 2 && x < v.x + 3 && y + h > v.y - 2 && y < v.y + 3);
+  };
+  const KIT = ['rock', 'crystal', 'deadTree', 'stone', 'deadTree', 'stone', 'crystalP', 'bush', 'roundTree'];
+  for (let n = 0; n < 420; n++) { const name = pick(KIT), o = OBJECTS[name], x = C.x0 + 3 + Math.floor(cr() * 53), y = C.y0 + 3 + Math.floor(cr() * 37); if (clear(x, y, o.w, o.h)) put(name, x, y); }
+  // 걸어서 못 가는 외딴 칸은 막는다
+  const seen = new Set(), q = [[334, 66]];
+  while (q.length) { const [x, y] = q.pop(), k = y * W + x; if (x < C.x0 || x >= C.x1 || y < H0 || y >= H || solid[y][x] || seen.has(k)) continue; seen.add(k); q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]); }
+  for (let y = C.y0; y < C.y1; y++) for (let x = C.x0; x < C.x1; x++) if (!solid[y][x] && !seen.has(y * W + x)) { if (deco[y][x] < 0 && over[y][x] < 0) put('stone', x, y); else solid[y][x] = true; }
+}
+
 export function buildWorld() {
   const r = rng(20261011);
   const ground = [], deco = [], over = [], solid = [];
   for (let y = 0; y < H0; y++) {
     ground.push(new Array(W).fill(0)); deco.push(new Array(W).fill(-1));
-    over.push(new Array(W).fill(-1)); solid.push(new Array(W).fill(false));
+    over.push(new Array(W).fill(-1)); solid.push(new Array(W).fill(false).fill(true, ICE_W)); // 36차: 위층 x324부터는 모두 막힘
   }
   const free = (x, y, w, h) => {
     for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
-      if (i < 1 || j < 1 || i >= W - 1 || j >= H0 - 1 || solid[j][i] || deco[j][i] !== -1 || over[j][i] !== -1) return false;
+      if (i < 1 || j < 1 || i >= ICE_W - 1 || j >= H0 - 1 || solid[j][i] || deco[j][i] !== -1 || over[j][i] !== -1) return false;
     }
     return true;
   };
@@ -520,6 +566,7 @@ export function buildWorld() {
   buildUnder({ ground, deco, over, solid });
   buildWest({ ground, deco, over, solid }); // 33차(그 밖의 칸에 영향 없음)
   buildIce({ ground, deco, over, solid }); // 34차
+  buildCanyon({ ground, deco, over, solid }); // 36차
 
   // NPC 자리는 막힘(그림은 장면이 그림)
   for (const n of NPCS) solid[n.y][n.x] = true;

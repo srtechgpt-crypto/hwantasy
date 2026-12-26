@@ -3,8 +3,8 @@
 import bal from '../../data/balance.js';
 import { REGIONS, ZONES, NPCS, BOSS_ROOMS, TELEPORTS, TILE, STAIRS, CHESTS, regionAtTile, regionName } from '../../data/maps.js';
 
-const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72', icecave: '#5f86ad' }; // 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
-const WATER = 6 * 28 + 23, WATER_COLOR = '#2f6c9c'; // 물은 막힌 칸이지만 파랗게
+const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72', icecave: '#5f86ad', canyon: '#7d4a3c' }; // 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
+const WATER = 6 * 28 + 23, WATER_COLOR = '#2f6c9c', LAVA_COLOR = '#ff7a24'; // 물은 막힌 칸이지만 파랗게
 const WALL = 'rgba(12,14,22,0.85)';
 const FONT = "bold %dpx system-ui, 'Malgun Gothic', sans-serif";
 // 지도(wmap)는 buildWorld()가 매번 같은 모양으로 만들고 게임 장면도 하나라 지역·칸 크기만 키로 캐시한다
@@ -33,7 +33,7 @@ function baseFor(wmap, x0, x1, y0, y1, px) {
     g.fillStyle = GROUND[r.id] ?? '#555';
     g.fillRect((Math.max(r.x0, x0) - x0) * px, (Math.max(r.y0, y0) - y0) * px, (Math.min(r.x1, x1) - Math.max(r.x0, x0)) * px, (Math.min(r.y1, y1) - Math.max(r.y0, y0)) * px);
   }
-  for (const r of REGIONS) for (let y = Math.max(r.y0, y0); y < Math.min(r.y1, y1); y++) for (let x = Math.max(r.x0, x0); x < Math.min(r.x1, x1); x++) if (wmap.solid[y][x]) { g.fillStyle = wmap.ground[y][x] === WATER ? WATER_COLOR : WALL; g.fillRect((x - x0) * px, (y - y0) * px, px, px); }
+  for (const r of REGIONS) for (let y = Math.max(r.y0, y0); y < Math.min(r.y1, y1); y++) for (let x = Math.max(r.x0, x0); x < Math.min(r.x1, x1); x++) if (wmap.solid[y][x]) { g.fillStyle = wmap.ground[y][x] === WATER ? (r.id === 'canyon' ? LAVA_COLOR : WATER_COLOR) : WALL; g.fillRect((x - x0) * px, (y - y0) * px, px, px); }
   cache.set(key, c);
   return c;
 }

@@ -2,8 +2,8 @@
 // 바닥(벽·땅·출구·보스 방)은 지역이 바뀔 때 따로 만든 그림에 한 번 그리고,
 // 점(나·몬스터·마을 사람)은 그 바닥 그림을 복사한 위에 다시 그린다(잔상 없음).
 const PX = 2;
-const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72', icecave: '#5f86ad' }; // 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
-const WATER = 6 * 28 + 23, WATER_COLOR = '#2f6c9c'; // 물은 막힌 칸이지만 파랗게
+const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72', icecave: '#5f86ad', canyon: '#7d4a3c' }; // 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
+const WATER = 6 * 28 + 23, WATER_COLOR = '#2f6c9c', LAVA_COLOR = '#ff7a24'; // 물은 막힌 칸이지만 파랗게
 const WALL = 'rgba(12,14,22,0.85)';
 
 // 7차: 누르면 큰 지도(onTap). 숨기기·보이기는 큰 지도 창의 버튼이 setOpen으로 한다(숨기면 상자 전체가 사라짐)
@@ -52,7 +52,7 @@ export function createMinimap({ root, wmap, regions, npcs, bossRooms = [], stair
     bctx.fillRect(0, 0, w, h);
     bctx.fillStyle = WALL;
     for (let y = r.y0; y < r.y1; y++) {
-      for (let x = r.x0; x < r.x1; x++) if (wmap.solid[y][x]) { bctx.fillStyle = wmap.ground[y][x] === WATER ? WATER_COLOR : WALL; bctx.fillRect((x - r.x0) * PX, (y - r.y0) * PX, PX, PX); }
+      for (let x = r.x0; x < r.x1; x++) if (wmap.solid[y][x]) { bctx.fillStyle = wmap.ground[y][x] === WATER ? (r.id === 'canyon' ? LAVA_COLOR : WATER_COLOR) : WALL; bctx.fillRect((x - r.x0) * PX, (y - r.y0) * PX, PX, PX); }
     }
     // 다른 지역으로 나가는 길(지역 가장자리의 걸을 수 있는 칸) — 노란색
     bctx.fillStyle = '#f2c94c';
