@@ -39,7 +39,7 @@ export const hud = {
     $('hudGold').title = `${gold.toLocaleString('ko-KR')}원`;
     $('cntPotion').textContent = potions;
     $('cntReturn').textContent = scrolls;
-    $('hudPlace').textContent = place;
+    $('hudPlace').textContent = place.replace('망각의 탑 ', '탑 '); // 40차: 좁은 자리라 줄여 씀
   },
   log(text) {
     lines.unshift(text);

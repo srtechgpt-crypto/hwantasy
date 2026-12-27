@@ -209,12 +209,24 @@ const NAMED_ROWS = [
   ['scalelancer', 'scaleSpear', '불비늘 창', 'spear', 6, { stealPct: 3, crit: 4 }],
   ['lavagiant', 'giantBelt', '용암 거인의 벨트', 'belt', 6, { hp: 200, def: 4, dmg: 3 }],
   ['wyrm', 'wyrmRing', '고룡의 심장 반지', 'ring', 6, { hp: 100, dmg: 10, crit: 4 }], // 38차
+  // 39차: 전용 장비가 없던 몬스터 10종(p39)
+  ['reedturtle', 'turtleShirt', '갈대거북 등딱지 셔츠', 'shirt', 1, { hp: 25, def: 2 }],
+  ['bladefly', 'bladeflyEar', '칼날잠자리 귀걸이', 'ear', 1, { hit: 4, atkPct: 2 }],
+  ['capling', 'caplingHelm', '버섯돌이 갓', 'helm', 2, { def: 2, hp: 20, regen: 2 }],
+  ['sporemoth', 'mothCloak', '포자나방 날개 망토', 'cloak', 2, { def: 2, movePct: 6, hit: 3 }],
+  ['minecart', 'cartBoots', '폭주 광차 부츠', 'boots', 3, { def: 2, regen: 3, movePct: 8 }],
+  ['molefiend', 'moleClaw', '굴착귀 발톱 장갑', 'gloves', 3, { hit: 6, dmg: 4, goldPct: 5 }],
+  ['bonesoldier', 'boneSword', '해골 병사의 검', 'sword', 4, { stealPct: 3 }],
+  ['gravekeeper', 'graveNeck', '묘지기의 목걸이', 'neck', 4, { hp: 90, regen: 3, expPct: 5 }],
+  ['frostling', 'frostlingGloves', '새끼 서리용 장갑', 'gloves', 5, { hit: 10, dmg: 5, crit: 3 }],
+  ['icegolem', 'golemPants', '얼음 골렘 바지', 'pants', 5, { def: 7, hp: 60 }],
 ];
 const WEAPON_TYPE_IDS = WEAPON_TYPES.map(t => t.type);
 const ACC_SLOTS = ['neck', 'ring', 'ear', 'wrist'];
+const NAMED39 = new Set(['reedturtle', 'bladefly', 'capling', 'sporemoth', 'minecart', 'molefiend', 'bonesoldier', 'gravekeeper', 'frostling', 'icegolem']);
 const NAMED_PRICE = PART_PRICE; // 팔면 같은 등급 부위값(파는 돈으로 성장이 빨라지지 않게 — 시뮬레이터)
 export const NAMED_ITEMS = NAMED_ROWS.map(([from, id, name, where, tier, fx]) => {
-  const head = { id, name, named: true, from, area: tier, shop: false, sellRate: 0.25, p25: true, ...(from === 'wyrm' ? { p38: true } : tier === 6 ? { p36: true } : {}) };
+  const head = { id, name, named: true, from, area: tier, shop: false, sellRate: 0.25, ...(NAMED39.has(from) ? { p39: true } : { p25: true }), ...(from === 'wyrm' ? { p38: true } : tier === 6 ? { p36: true } : {}) };
   if (WEAPON_TYPE_IDS.includes(where)) {
     const b = weapons.find(w => w.type === where && w.tier === tier && !w.rare && !w.rank);
     const { tier: _tier, p21: _p21, shop: _shop, price: _price, ...base } = b;
@@ -250,6 +262,7 @@ const MINE_DROPS = normalDrops(0.03, 0.04, 'steelSword', 'chainArmor', 0.01, [['
 const RUIN_DROPS = normalDrops(0.03, 0.04, 'mithrilSword', 'mithrilArmor', 0.01, [['potionMid', 0.03], ['potionHigh', 0.03]], 4, 0.002, 0.006);
 const FROST_DROPS = normalDrops(0.03, 0.04, 'frostSword', 'frostArmor', 0.01, [['potionHigh', 0.04], ['potionSuper', 0.02]], 5, 0.002, 0.006); // 21차
 const LAVA_DROPS = normalDrops(0.03, 0.04, 'lavaSword', 'lavaArmor', 0.004, [['potionHigh', 0.03], ['potionSuper', 0.04]], 6, 0.001, 0.003); // 36차
+const towerStat = lv => { const n = lv - 59; return { hp: 3900 + 150 * n, atk: Math.round(134 + 3.2 * n), def: Math.round(128 + 2.4 * n), exp: 15600 + 900 * n, gold: 470 + 18 * n }; }; // 40차
 // [id, 이름, 레벨, 체력, 공격, 방어, 경험치, 평균 돈, 지역, 보스, 드랍]
 // 8차 몬스터: 기사 능력치 성장(힘·민첩·체력)·부위 장비를 상쇄하려고 체력 ×1.5~2.0, 방어는 지역 안 레벨이 높을수록 더(tools/tune8.mjs로 맞춤).
 // 공격은 그대로(옛 기록이 변환 직후 위험해지지 않게)
@@ -340,17 +353,24 @@ const rows = [
   ['lavagiant', '용암 거인', 59, 3900, 134, 128, 15600, 470, 'canyon', false, LAVA_DROPS],
   // 38차 고룡의 둥지(p38 = v26 이하 기록에는 없음) [가정]. 영웅·전설 용암강 드랍은 그 장비를 만든 뒤 WYRM_DROPS에 채운다
   ['wyrm', '용암 고룡', 62, 34000, 185, 78, 170000, 9500, 'lair', true, []],
+  // 40차 망각의 탑(p40 = v28 이하 기록에는 없음): 층마다 둘 [가정]. 협곡 마지막(59)에서 레벨마다 체력 +150·공격 +3.2·방어 +2.4·경험치 +900·돈 +18
+  ...[['tw1a', '잊힌 병사', 61], ['tw1b', '돌비늘 사냥개', 62], ['tw2a', '심연 뱀', 64], ['tw2b', '물빛 창병', 65], ['tw3a', '환영의 눈', 67], ['tw3b', '보랏빛 망령', 68], ['tw4a', '핏빛 악귀', 70], ['tw4b', '쇠뿔 파쇄귀', 71], ['tw5a', '금빛 친위병', 73], ['tw5b', '황금 골렘', 75]]
+    .map(([id, name, lv]) => { const s = towerStat(lv); return [id, name, lv, s.hp, s.atk, s.def, s.exp, s.gold, `tower${id[2]}`, false, LAVA_DROPS]; }),
+  // 층 수호자(보스 아님, 층에 하나): 체력 4.5배(직접 싸워 2~3분)·경험치·돈 6배, 공격 1.3배. 드랍은 탑 장비를 만든 뒤 붙인다
+  ...[['tw1g', '문지기 석상', 63], ['tw2g', '심연 비룡', 66], ['tw3g', '환영의 군주', 69], ['tw4g', '핏빛 거인', 72], ['tw5g', '금빛 친위대장', 76]]
+    .map(([id, name, lv]) => { const s = towerStat(lv); return [id, name, lv, s.hp * 4.5, Math.round(s.atk * 1.3), s.def, s.exp * 6, s.gold * 6, `tower${id[2]}`, false, []]; }),
+  ['lord', '망각의 군주', 78, 46000, 245, 105, 420000, 24000, 'tower6', true, []],
 ];
 const P32_MAPS = ['shaft', 'crypt'], P33_MAPS = ['lake', 'glen'], P34_MAPS = ['icecave'], P36_MAPS = ['canyon'], P38_MAPS = ['lair'];
 // 5차(대표님 의견 '돈이 너무 없다'): 일반 몬스터 돈 평균 × 2.5(반올림). 보스는 그대로
 const NORMAL_GOLD_MULT = 2.5;
 const monsters = rows.map(([id, name, level, hp, atk, def, exp, base, mapId, isBoss, drops]) => ({ id, name, level, hp, atk, def, exp, mapId, isBoss, drops, average: isBoss ? base : Math.round(base * NORMAL_GOLD_MULT) }))
   .map(({ id, name, level, hp, atk, def, exp, average, mapId, isBoss, drops }) => ({
-  id, name, level, hp, atk, def, exp, mapId, isBoss, ...(P32_MAPS.includes(mapId) ? { p32: true } : P33_MAPS.includes(mapId) ? { p33: true } : P34_MAPS.includes(mapId) ? { p34: true } : P36_MAPS.includes(mapId) ? { p36: true } : P38_MAPS.includes(mapId) ? { p38: true } : {}),
+  id, name, level, hp, atk, def, exp, mapId, isBoss, ...(P32_MAPS.includes(mapId) ? { p32: true } : P33_MAPS.includes(mapId) ? { p33: true } : P34_MAPS.includes(mapId) ? { p34: true } : P36_MAPS.includes(mapId) ? { p36: true } : P38_MAPS.includes(mapId) ? { p38: true } : mapId.startsWith('tower') ? { p40: true, ...(id.endsWith('g') ? { guard: true } : {}) } : {}),
   gold: { min: Math.ceil(average * 0.8), max: 2 * average - Math.ceil(average * 0.8) },
   drops: [
     ...drops.map(drop => (drop.pool ? { ...drop, pool: [...drop.pool] } : { ...drop })),
-    ...(NAMED_DROP[id] ? [{ id: NAMED_DROP[id], count: 1, chance: isBoss ? 0.1 : mapId === 'field' ? 0.005 : 0.003 }] : []), // 25차
+    ...(NAMED_DROP[id] ? [{ id: NAMED_DROP[id], count: 1, chance: isBoss ? 0.1 : mapId === 'field' || mapId === 'lake' ? 0.005 : 0.003 }] : []), // 25차
   ],
 }));
 
@@ -375,22 +395,26 @@ const CODEX = [
     ['named4', '성터의 이름난 장비', 'ruin', { dmg: 2 }], ['named5', '서리의 이름난 장비', 'frost', { dmg: 2, hp: 30 }], ['named7', '협곡의 이름난 장비', 'canyon', { dmg: 3, hp: 40 }]].map(([id, name, mapId, fx]) => ({
     id, name, items: NAMED_ROWS.filter(([from]) => rows.some(r => r[0] === from && r[8] === mapId && !r[9])).map(([, item]) => item), fx, p25: true })),
   { id: 'named6', name: '보스의 이름난 장비', items: ['echoBoots', 'lichCloak', 'drakeNeck'], fx: { expPct: 3, goldPct: 3 }, p25: true },
+  ...[['named8', '호숫가의 이름난 장비', 'lake', { hp: 15 }], ['named9', '골짜기의 이름난 장비', 'glen', { hit: 1, hp: 10 }], ['named10', '갱도의 이름난 장비', 'shaft', { def: 1, hp: 15 }],
+    ['named11', '묘지의 이름난 장비', 'crypt', { dmg: 1, hp: 20 }], ['named12', '얼음 동굴의 이름난 장비', 'icecave', { dmg: 2, hp: 20 }]].map(([id, name, mapId, fx]) => ({
+    id, name, items: NAMED_ROWS.filter(([from]) => rows.some(r => r[0] === from && r[8] === mapId && !r[9])).map(([, item]) => item), fx, p39: true })), // 39차
 ];
 // 12차 칭호(하나만 씀): 일반 몬스터마다 I 100·II 500·III 2000마리, 효과는 사냥터 종류별 × 단계. 보스 1회, 도감 세트 완성 수.
 // 얻은 목록은 저장하지 않고 처치 수·도감에서 계산한다(처치 수는 줄지 않음)
 const TITLE_STEPS = [[100, 'I'], [500, 'II'], [2000, 'III']];
-const TITLE_FX = { field: k => ({ hp: 10 * k }), forest: k => ({ hit: k }), mine: k => ({ def: k }), ruin: k => ({ dmg: k }), frost: k => ({ dmg: k, hp: 10 * k }), shaft: k => ({ def: k }), crypt: k => ({ dmg: k }), lake: k => ({ hp: 10 * k }), glen: k => ({ hit: k }), icecave: k => ({ dmg: k, hp: 10 * k }), canyon: k => ({ dmg: k, hp: 15 * k }) };
+const TITLE_FX = { tower: k => ({ dmg: 2 * k, hp: 15 * k }), field: k => ({ hp: 10 * k }), forest: k => ({ hit: k }), mine: k => ({ def: k }), ruin: k => ({ dmg: k }), frost: k => ({ dmg: k, hp: 10 * k }), shaft: k => ({ def: k }), crypt: k => ({ dmg: k }), lake: k => ({ hp: 10 * k }), glen: k => ({ hit: k }), icecave: k => ({ dmg: k, hp: 10 * k }), canyon: k => ({ dmg: k, hp: 15 * k }) };
 const TITLES = [
-  ...monsters.filter(m => !m.isBoss).flatMap(m => TITLE_STEPS.map(([need, roman], k) => ({ id: `${m.id}${k + 1}`, name: `${m.name} 사냥꾼 ${roman}`, kind: 'kills', mon: m.id, need, fx: TITLE_FX[m.mapId](k + 1) }))),
+  ...monsters.filter(m => !m.isBoss && !m.guard).flatMap(m => TITLE_STEPS.map(([need, roman], k) => ({ id: `${m.id}${k + 1}`, name: `${m.name} 사냥꾼 ${roman}`, kind: 'kills', mon: m.id, need, fx: (TITLE_FX[m.mapId] ?? TITLE_FX.tower)(k + 1), ...(m.p40 ? { p40: true } : {}) }))),
   { id: 'bossSlayer', name: '큰울림 사냥꾼', kind: 'kills', mon: 'boss', need: 1, fx: { def: 2, hp: 20 } },
   { id: 'lichSlayer', name: '기사왕 처단자', kind: 'kills', mon: 'lich', need: 1, fx: { dmg: 3, def: 2 } },
   { id: 'drakeSlayer', name: '서리 용 사냥꾼', kind: 'kills', mon: 'drake', need: 1, fx: { dmg: 4, def: 3 } }, // 21차
   { id: 'wyrmSlayer', name: '용암 고룡 토벌자', kind: 'kills', mon: 'wyrm', need: 1, fx: { dmg: 5, def: 4 }, p38: true }, // 38차
+  { id: 'lordSlayer', name: '망각을 이긴 자', kind: 'kills', mon: 'lord', need: 1, fx: { dmg: 7, def: 5, hp: 50 }, p40: true }, // 40차
   ...[[5, 'I', 2], [10, 'II', 4], [15, 'III', 6]].map(([need, roman, pct], i) => ({ id: `collector${i + 1}`, name: `수집가 ${roman}`, kind: 'codex', need, fx: { expPct: pct } })),
 ];
 // 12차 사냥 목표판: 일반 몬스터 N마리(사냥터별). 첫 완료 = 몬스터 N마리분 × firstRate, 반복 = 경험치 × repeatExp·돈 × repeatGold
 // 시뮬레이터(예상 시간 표)는 도감·칭호·목표판을 쓰지 않는다(정비 때 ▲ 아닌 장비는 따로 팔아 도감 보호와 무관) → 실제 게임이 조금 빠름
-const QUEST = { count: { field: 30, forest: 40, mine: 50, ruin: 60, frost: 70, shaft: 50, crypt: 60, lake: 30, glen: 40, icecave: 70, canyon: 80 }, firstRate: 0.5, repeatExp: 0.1, repeatGold: 0.2, aheadLevels: 3, killsMax: 1e12 };
+const QUEST = { count: { field: 30, forest: 40, mine: 50, ruin: 60, frost: 70, shaft: 50, crypt: 60, lake: 30, glen: 40, icecave: 70, canyon: 80, tower1: 80, tower2: 80, tower3: 80, tower4: 80, tower5: 80 }, firstRate: 0.5, repeatExp: 0.1, repeatGold: 0.2, aheadLevels: 3, killsMax: 1e12 };
 
 // 26차 요정: 활(type 'bow', 원거리). 같은 등급 검의 주사위·값을 바탕으로 최종 피해 % 를 낮춘다(사거리 값 — 시뮬레이터로 맞춤).
 // 모든 활 = p26(v17 이하 기록에는 없음). 희귀·도감·이름난 목록을 다 만든 뒤에 넣어 RARE/HERO/LEGEND_POOLS·드랍 표 내용이 그대로 [가정]
@@ -479,6 +503,86 @@ monsters.find(m => m.id === 'wyrm').drops.unshift(
   { pool: RARE_POOLS[5], count: 1, chance: 0.3 }, { id: 'weaponScrollB', count: 1, chance: 0.25 }, { id: 'armorScrollB', count: 1, chance: 0.25 },
   { pool: BOSS_CARDS, count: 1, chance: 0.4 }, { pool: ELIXIRS, count: 1, chance: 0.25 }, { id: 'dollBox', count: 1, chance: 0.1 }, { id: 'bossCoin', count: 8, guaranteed: true },
   { pool: HERO6, count: 1, chance: 0.12 }, { pool: LEGEND6, count: 1, chance: 0.03 });
+// 39차 지역 장비: 사냥터 11곳마다 무기 1 + 방어구 4칸, 보통판과 고대판(id 끝 _a). 그 지역 일반 몬스터만 떨어뜨리거나 그 지역 재료로 대장장이가 만든다(상점 없음).
+// tier 없음(등급 세트·희귀 풀에 안 섞임, 이름난 장비와 같음) — region(지역)·area(등급)로 구분. 앞 목록·풀을 건드리지 않게 맨 끝에서 붙인다. 표시는 p39 [가정]
+// [지역, 이름 앞말, 등급, 칸 묶음, 재료 이름, 방어구 특성(보통), 무기 특성(보통), 세트 단계]
+const SLOTS_A = ['helm', 'gloves', 'boots', 'neck'], SLOTS_B = ['shirt', 'cloak', 'belt', 'ring'];
+const REGION_ROWS = [
+  ['field', '이슬', 1, SLOTS_A, '이슬 풀잎', { regen: 1 }, { hit: 2 }, [[2, { hp: 10 }], [3, { regen: 1 }], [5, { regen: 2, hp: 15 }]]],
+  ['lake', '갈대', 1, SLOTS_B, '갈대 줄기', { hit: 1 }, { hit: 3 }, [[2, { hit: 2 }], [3, { movePct: 5 }], [5, { movePct: 5, atkPct: 3 }]]],
+  ['forest', '그늘', 2, SLOTS_A, '그늘 나무껍질', { hit: 1 }, { crit: 2 }, [[2, { hit: 3 }], [3, { crit: 3 }], [5, { crit: 4, dmg: 2 }]]],
+  ['glen', '버섯', 2, SLOTS_B, '반짝 포자', { hp: 10 }, { hit: 4 }, [[2, { hp: 25 }], [3, { poisonPct: 5 }], [5, { poisonPct: 7, hp: 25 }]]],
+  ['mine', '잿돌', 3, SLOTS_A, '잿돌 조각', { def: 1 }, { crit: 3 }, [[2, { def: 2 }], [3, { def: 3 }], [5, { def: 4, hp: 40 }]]],
+  ['shaft', '갱도', 3, SLOTS_B, '녹슨 톱니', { hit: 2 }, { atkPct: 2 }, [[2, { hit: 4 }], [3, { hp: 40 }], [5, { dmg: 4, hit: 6 }]]],
+  ['ruin', '성터', 4, SLOTS_A, '성터 쇳조각', { dmg: 1 }, { crit: 3 }, [[2, { dmg: 2 }], [3, { dmg: 3 }], [5, { dmg: 4, crit: 4 }]]],
+  ['crypt', '묘지', 4, SLOTS_B, '묘지 뼛가루', { hp: 20 }, { stealPct: 2 }, [[2, { hp: 50 }], [3, { stealPct: 1 }], [5, { stealPct: 2, dmg: 3 }]]],
+  ['frost', '눈꽃', 5, SLOTS_A, '눈꽃 결정', { hit: 3 }, { atkPct: 3 }, [[2, { hit: 5 }], [3, { dmg: 4 }], [5, { atkPct: 4, dmg: 6 }]]],
+  ['icecave', '빙정', 5, SLOTS_B, '만년 얼음', { hp: 30 }, { crit: 4 }, [[2, { def: 4 }], [3, { hpPct: 3 }], [5, { hpPct: 4, def: 5 }]]],
+  ['canyon', '화염', 6, SLOTS_A, '용암 구슬', { dmg: 2 }, { crit: 4 }, [[2, { dmg: 4 }], [3, { crit: 4 }], [5, { dmg: 7, crit: 4 }]]],
+];
+const MAT_PRICE = [4, 8, 16, 32, 60, 80], REGION_SELL = 0.01; // 팔아서 버는 돈이 사냥 돈벌이를 바꾸지 않게 아주 낮게 [가정]
+const R_FIELDS = ['def', 'hp', 'hit', 'dmg', 'regen'], R_NOUN = Object.fromEntries([...PARTS, ...ACCS].map(([slot, noun]) => [slot, noun]));
+const plus = (d, fx, k) => { for (const [key, v] of Object.entries(fx)) d[key] = (d[key] ?? 0) + v * k; return d; };
+const rgHead = (region, pre, t, id, noun, old) => ({ id: `rg_${region}_${id}${old ? '_a' : ''}`, name: `${old ? '고대 ' : ''}${pre} ${noun}`, region, area: t, ...(old ? { ancient: true } : {}), shop: false, sellRate: REGION_SELL, p39: true });
+const rgPart = ([region, pre, t, , , fx], slot, old) => {
+  const b = armors.find(d => d.id === `${slot}${t}`), k = old ? 1.6 : 1.25;
+  return plus({ ...rgHead(region, pre, t, slot, R_NOUN[slot], old), kind: 'armor', slot, ...(b.acc ? { acc: true } : {}), def: 0,
+    ...Object.fromEntries(R_FIELDS.filter(f => b[f]).map(f => [f, Math.ceil(b[f] * k)])), price: b.price * (old ? 2 : 1) }, fx, old ? 2 : 1);
+};
+const RG_WEAPONS = [['sword', '검', 'sword'], ['bow', '활', 'bow'], ['staff', '지팡이', 'staff'], ['claw', '크로우', 'claw']];
+const rgWeapon = ([region, pre, t, , , , fx], [key, noun, type], old) => {
+  const b = weapons.find(d => d.type === type && d.tier === t && !d.rare && !d.rank), k = old ? 1.3 : 1.1;
+  const keep = Object.fromEntries(['dmgPct', 'speedPct', 'crit', 'hit', 'pierce'].filter(f => b[f]).map(f => [f, b[f]]));
+  return plus({ ...rgHead(region, pre, t, key, noun, old), kind: 'weapon', type, min: Math.ceil(b.min * k), max: Math.ceil(b.max * k), ...keep, price: b.price * (old ? 2 : 1) }, fx, old ? 2 : 1);
+};
+const REGION_SETS = REGION_ROWS.map(([region, pre, tier, , , , , stages]) => ({ region, name: pre, area: tier, stages }));
+const CRAFT = [];
+for (const row of REGION_ROWS) {
+  const [region, pre, t, slots, matName] = row, mat = `mat_${region}`;
+  consumables.push({ id: mat, name: matName, kind: 'consumable', price: MAT_PRICE[t - 1], shop: false, sellRate: 0.25, mat: region, p39: true });
+  const pools = [false, true].map(old => {
+    const ws = RG_WEAPONS.map(w => rgWeapon(row, w, old)), ps = slots.map(sl => rgPart(row, sl, old));
+    weapons.push(...ws); armors.push(...ps);
+    for (const [i, table] of [[1, SWORD_TO_BOW], [2, SWORD_TO_STAFF], [3, SWORD_TO_CLAW]]) table[ws[0].id] = ws[i].id; // 직업 보기에서 드랍·제작 무기가 그 직업 것으로
+    return [ws[0].id, ...ps.map(d => d.id)];
+  });
+  for (const m of monsters) if (m.mapId === region && !m.isBoss) m.drops.push({ id: mat, count: 1, chance: 0.2 }, { pool: [...pools[0]], count: 1, chance: 0.005 }, { pool: [...pools[1]], count: 1, chance: 0.0006 });
+  CRAFT.push({ region, mat, items: pools.flatMap((ids, old) => ids.map((id, i) => ({ id, mats: (old ? 5 : 1) * (i ? 60 : 100), gold: Math.round(PART_PRICE[t - 1] * (old ? 1 : 0.3)) }))) });
+  // 도감: 보통판 방어구 4칸(무기는 직업마다 달라 넣지 않음)
+  CODEX.push({ id: `rg_${region}`, name: `${pre} 장비 모음`, items: pools[0].slice(1), fx: [{ hp: 10 }, { hp: 15 }, { def: 1 }, { dmg: 1 }, { dmg: 1, hp: 15 }, { dmg: 2, hp: 20 }][t - 1], p39: true });
+}
+// 40차 망각의 탑 장비: 무기 1(직업마다) + 방어구 12칸 = 장착 13칸 모두. 탑에서만 나오거나 탑 재료로 만든다(상점 없음). 39차 지역 장비와 같은 틀(region 'tower') [가정]
+const TW_T = 7, TW_ARMOR = 1.9, TW_WEAPON = 1.45;
+const TW_FX = { gloves: { hit: 6 }, belt: { hp: 60 }, boots: { movePct: 3 }, cloak: { def: 3 }, helm: { crit: 2 }, shirt: { regen: 3 }, pants: { def: 3 }, neck: { hp: 80 }, ring: { crit: 3 }, armor: { hp: 100, def: 4 }, ear: { dmg: 5 }, wrist: { atkPct: 2 } };
+const TW_NOUN = { ...R_NOUN, armor: '갑옷', ear: '귀걸이', wrist: '팔찌' };
+const twHead = (id, noun) => ({ id: `tw_${id}`, name: `망각의 ${noun}`, region: 'tower', area: TW_T, shop: false, sellRate: REGION_SELL, p40: true });
+const twPart = slot => {
+  const b = armors.find(d => d.id === (slot === 'armor' ? 'lavaArmor' : `${slot}6`));
+  return plus({ ...twHead(slot, TW_NOUN[slot]), kind: 'armor', slot, ...(b.acc ? { acc: true } : {}), def: 0,
+    ...Object.fromEntries(R_FIELDS.filter(f => b[f]).map(f => [f, Math.ceil(b[f] * TW_ARMOR)])), price: b.price * 2 }, TW_FX[slot], 1);
+};
+const twWeapon = ([key, noun, type]) => {
+  const b = weapons.find(d => d.type === type && d.tier === 6 && !d.rare && !d.rank);
+  const keep = Object.fromEntries(['dmgPct', 'speedPct', 'crit', 'hit', 'pierce'].filter(f => b[f]).map(f => [f, b[f]]));
+  return plus({ ...twHead(key, noun), kind: 'weapon', type, min: Math.ceil(b.min * TW_WEAPON), max: Math.ceil(b.max * TW_WEAPON), ...keep, price: b.price * 2 }, { crit: 5, stealPct: 2 }, 1);
+};
+const TW_SLOTS = [['gloves', 'belt'], ['boots', 'cloak'], ['helm', 'shirt'], ['pants', 'neck', 'ring'], ['armor', 'ear', 'wrist']]; // 층마다 나오는 칸
+const twWeapons = RG_WEAPONS.map(twWeapon), twParts = TW_SLOTS.flat().map(twPart);
+weapons.push(...twWeapons); armors.push(...twParts);
+for (const [i, table] of [[1, SWORD_TO_BOW], [2, SWORD_TO_STAFF], [3, SWORD_TO_CLAW]]) table.tw_sword = twWeapons[i].id;
+consumables.push({ id: 'tw_shard', name: '망각의 조각', kind: 'consumable', price: 120, shop: false, sellRate: 0.25, mat: 'tower', p40: true });
+REGION_SETS.push({ region: 'tower', name: '망각', area: TW_T, p40: true, stages: [[3, { hp: 80, dmg: 4 }], [5, { crit: 4, def: 5 }], [8, { atkPct: 5, hpPct: 4 }], [12, { dmg: 12, stealPct: 2, hpPct: 4 }]] });
+CRAFT.push({ region: 'tower', mat: 'tw_shard', p40: true, items: [{ id: 'tw_sword', mats: 500, gold: 4000000 }, ...twParts.map(d => ({ id: d.id, mats: 200, gold: 2000000 }))] });
+CODEX.push({ id: 'tw_relic', name: '망각의 유산', items: twParts.map(d => d.id), fx: { dmg: 5, def: 4, hp: 80 }, p40: true });
+for (const m of monsters) if (m.p40) {
+  const n = +m.mapId.slice(5), ids = (TW_SLOTS[n - 1] ?? []).map(s => `tw_${s}`);
+  if (m.isBoss) m.drops.push(
+    { id: 'tw_shard', count: 20, guaranteed: true }, { id: 'weaponScroll', count: 6, guaranteed: true }, { id: 'armorScroll', count: 6, guaranteed: true },
+    { id: 'weaponScrollB', count: 1, chance: 0.3 }, { id: 'armorScrollB', count: 1, chance: 0.3 }, { pool: BOSS_CARDS, count: 1, chance: 0.4 }, { pool: ELIXIRS, count: 1, chance: 0.3 }, { id: 'dollBox', count: 1, chance: 0.1 }, { id: 'bossCoin', count: 10, guaranteed: true },
+    { id: 'tw_sword', count: 1, chance: 0.15 }, { pool: twParts.map(d => d.id), count: 1, chance: 0.2 }, { pool: LEGEND6, count: 1, chance: 0.05 });
+  else if (m.guard) m.drops.push({ id: 'tw_shard', count: 3, guaranteed: true }, { id: 'potionSuper', count: 5, guaranteed: true }, { id: 'weaponScrollB', count: 1, chance: 0.05 }, { id: 'armorScrollB', count: 1, chance: 0.05 }, { id: 'bossCoin', count: 1, chance: 0.3 }, { pool: ids, count: 1, chance: 0.1 }); // ⑤ #11: 5분마다 되살아나므로 확정 재료 3·코인은 확률로
+  else m.drops.push({ id: 'tw_shard', count: 1, chance: 0.2 }, { pool: ids, count: 1, chance: 0.004 });
+}
 // 26차 직업. 기사 = 지금 밸런스 그대로(skills·passives·knight·stats·start). 요정은 classBal(src/domain/classes.js)이 이 값으로 바꿔 끼운다.
 // 스킬 id는 기사와 같다(단축 칸·스킬 레벨·카드·자동 사냥이 그대로) — 이름·숫자·설명·아이콘만 요정 것 [가정]
 const ELF_SKILLS = {
@@ -589,6 +693,8 @@ export default {
     { id: 'icecave', name: '얼음 동굴', recommendedLevel: { min: 45, max: 50 }, p34: true }, // 34차
     { id: 'canyon', name: '불타는 협곡', recommendedLevel: { min: 50, max: 60 }, p36: true }, // 36차
     { id: 'lair', name: '고룡의 둥지', p38: true }, // 38차: 권장 레벨 없음(사냥터가 아님 — 비교 점수·안내의 기준 사냥터로 고르지 않게)
+    ...[[61, 63], [64, 66], [67, 69], [70, 72], [73, 76]].map(([min, max], i) => ({ id: `tower${i + 1}`, name: `망각의 탑 ${i + 1}층`, recommendedLevel: { min, max }, p40: true })), // 40차
+    { id: 'tower6', name: '망각의 탑 꼭대기', p40: true },
   ],
   town: { id: 'town', name: '바람 마을', x: 0, y: 0 },
   enchant: {
@@ -636,6 +742,17 @@ export default {
     },
     pool: { ms: 3500, tickMs: 500, pct: 9, scale: 0.8 },
   },
+  // 40차 탑: 위층이 열리는 조건(아래층 수호자)·수호자 되살아나는 시간. 탑의 주인은 고룡 기술 틀을 제 숫자로 [가정 — 봇으로 맞춤]
+  tower: { needs: Object.fromEntries([1, 2, 3, 4, 5].map(n => [`tower${n + 1}`, `tw${n}g`])), guardMs: 300000 },
+  lord: {
+    order: ['breath', 'burst', 'stomp', 'burst'], every: [3, 2], idleMs: [3800, 2800], rageHp: 0.5, rageWarn: 0.85, speed: 1.35,
+    skills: {
+      burst: { name: '망각의 불꽃', warnMs: 1050, mult: 1.4, pct: 26, r: 1.6, count: [6, 8], near: 3.5, far: 8, gap: 1.6 },
+      breath: { name: '어둠의 칼바람', warnMs: 1150, mult: 1.9, pct: 36, len: 9, halfDeg: 28 },
+      stomp: { name: '왕좌의 일격', warnMs: 1150, mult: 1.7, pct: 32, r: 3.7 },
+    },
+    pool: { ms: 3500, tickMs: 500, pct: 9, scale: 0.8 },
+  },
   // 32차 보물 상자: 실제 시각 10분 뒤 다시 닫힘(연 시각을 저장), 보상 = 그 구역 몬스터 rolls마리분 돈·드랍(경험치 없음)
   chest: { respawnMs: 600000, rolls: 2, ids: ['shaft1', 'shaft2', 'shaft3', 'crypt1', 'crypt2', 'crypt3', 'lake1', 'lake2', 'lake3', 'glen1', 'glen2', 'glen3', 'icecave1', 'icecave2', 'icecave3', 'canyon1', 'canyon2', 'canyon3'], from: { shaft: ['minecart', 'molefiend'], crypt: ['bonesoldier', 'gravekeeper'], lake: ['reedturtle', 'bladefly'], glen: ['capling', 'sporemoth'], icecave: ['frostling', 'icegolem'], canyon: ['scalelancer', 'lavagiant'] } },
   // 마을 순간이동 마법사(2차 신규, ④ 승인 2026-10-12). 좌표는 data/maps.js TELEPORTS
@@ -651,6 +768,7 @@ export default {
     { id: 'glen', name: '버섯 골짜기 입구', price: 70, p33: true },
     { id: 'icecave', name: '얼음 동굴 입구', price: 330, p34: true }, // 34차
     { id: 'canyon', name: '불타는 협곡 입구', price: 450, p36: true }, // 36차
+    ...[1, 2, 3, 4, 5, 6].map(n => ({ id: `tower${n}`, name: n < 6 ? `망각의 탑 ${n}층` : '망각의 탑 꼭대기', price: 500 + 100 * n, p40: true })), // 40차(잠금은 domain/tower.js)
   ],
   autohunt: { radiusTiles: 8, stuckSec: 3, potionHp: 0.5, returnHp: 0.2, pickupNearTiles: 1.5, guardHp: 0.7, stunHpRatio: 0.4, healHp: 0.45, blockHp: 0.8, ultHits: 3, ultStrongRatio: 0.5 },
   // 5차 스킬(마나 없음, 레벨이 되면 배움, 쿨타임은 게임 시계·저장 안 함). 9차: 10개 + 패시브 5개.
@@ -737,6 +855,7 @@ export default {
     { tier: 5, name: '서리 기사', stages: [[3, { hp: 60 }], [5, { def: 5 }], [7, { dmg: 5, crit: 6 }]] }, // 21차
     { tier: 6, name: '용암 기사', stages: [[3, { hp: 80 }], [5, { def: 6 }], [7, { dmg: 7, crit: 7 }]] }, // 36차
   ],
+  regionSets: REGION_SETS, craft: CRAFT, // 39차 지역 세트(2·3·5개)·대장장이 지역 제작
   // 12차 도감·칭호·사냥 목표판(위 CODEX·TITLES·QUEST)
   codex: CODEX,
   titles: TITLES,

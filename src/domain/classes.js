@@ -35,9 +35,10 @@ function makeView(base, cls) {
   const table = { elf: SWORD_TO_BOW, wizard: SWORD_TO_STAFF, darkelf: SWORD_TO_CLAW }[cls] ?? null; // 28차: 다크엘프는 검 → 크로우, 단검 → 이도류
   const swap = table ? id => table[id] ?? id : id => id;
   const monsters = base.monsters.map(m => ({ ...m, drops: m.drops.map(d => (d.pool ? { ...d, pool: d.pool.map(swap) } : { ...d, id: swap(d.id) })) }));
+  const craft = base.craft?.map(c2 => ({ ...c2, items: c2.items.map(x => ({ ...x, id: swap(x.id) })) })); // 39차: 지역 제작 무기도 그 직업 것으로
   return {
     ...base, classBase: base, cls,
-    skills, passives: c.passives ?? base.passives, consumables, monsters,
+    skills, passives: c.passives ?? base.passives, consumables, monsters, ...(craft ? { craft } : {}),
     knight: { ...base.knight, ...(c.base ?? {}) },
     stats: { ...base.stats, ...(c.stats ?? {}) },
     start: { ...base.start, ...(c.start ?? {}) },

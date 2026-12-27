@@ -155,15 +155,17 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 /* ---------- 2차: 창(가방·상점·창고·강화·순간이동) ---------- */
 #win { z-index: 6; padding: 8px; }
 #saveFail { z-index: 8; }
-.wpanel { width: min(880px, 98vw); height: min(400px, 96vh); display: grid; grid-template-rows: auto 1fr auto; background: linear-gradient(180deg, #232533 0%, #1a1c26 100%); border: 2px solid #6b5a3a; border-radius: 10px; box-shadow: 0 0 0 1px #000, 0 10px 40px rgba(0,0,0,.7), inset 0 1px 0 rgba(239,228,200,.08); overflow: hidden; }
+.wpanel { width: min(880px, 98vw); height: min(400px, 96vh); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; background: linear-gradient(180deg, #232533 0%, #1a1c26 100%); border: 2px solid #6b5a3a; border-radius: 10px; box-shadow: 0 0 0 1px #000, 0 10px 40px rgba(0,0,0,.7), inset 0 1px 0 rgba(239,228,200,.08); overflow: hidden; }
 .whead { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: linear-gradient(180deg, #3a3020, #2a2318); border-bottom: 1px solid #6b5a3a; }
 .whead h2 { margin: 0; font-family: var(--font-display); font-size: 18px; color: var(--gold); text-shadow: 0 2px 0 #000; white-space: nowrap; }
 .wicon { width: 28px; height: 28px; image-rendering: pixelated; }
-.tabs { display: flex; gap: 4px; flex: 1; }
+.tabs { display: flex; gap: 4px; flex: 1; min-width: 0; }
 .tab { min-height: 34px; padding: 4px 14px; border-radius: 6px 6px 0 0; background: rgba(0,0,0,.3); border: 1px solid var(--line); border-bottom: 0; font-size: 14px; color: var(--muted); }
 .tabs:has(> .tab:nth-child(11)) .tab { white-space: nowrap; padding: 4px 7px; font-size: 13px; } /* 34차: 지도 탭 12개가 두 줄로 꺾이지 않게 */
+.tabs:has(> .tab:nth-child(16)) { overflow-x: auto; scrollbar-width: none; touch-action: pan-x; } /* 40차: 탑 6층까지 20개 — 탭 줄만 옆으로 밀고 [닫기]는 제자리 */
+.tabs:has(> .tab:nth-child(16)) .tab { flex: none; }
 .tab.on { background: rgba(224,166,62,.22); color: var(--parch); border-color: var(--gold); }
-.close { min-height: 36px; margin-left: auto; }
+.close { min-height: 36px; margin-left: auto; flex: none; }
 .wbody { overflow: auto; padding: 8px 10px; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 .wfoot { display: flex; align-items: center; gap: 12px; padding: 5px 10px; border-top: 1px solid var(--line); background: rgba(0,0,0,.25); min-height: 34px; }
 .wmsg { font-size: 13px; color: #9fe08a; }
@@ -403,6 +405,16 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 /* 25차 이름난 장비(청록) — 몬스터마다 하나 */
 .cell.named, .row-item.named, .slot.named { box-shadow: inset 0 0 0 2px #3fd1ad, 0 0 7px #3fd1ad99; }
 .named-t { color: #6fe3c6; text-shadow: 0 0 4px #127a64; }
+/* 39차 지역 장비(하늘)·고대(분홍)·지역 제작 */
+.cell.region, .row-item.region, .slot.region { box-shadow: inset 0 0 0 2px #6bb4ff, 0 0 7px #6bb4ff99; }
+.cell.ancient, .row-item.ancient, .slot.ancient { box-shadow: inset 0 0 0 2px #ff86b8, 0 0 9px #ff86b8bb; }
+.region-t { color: #9fd0ff; text-shadow: 0 0 4px #1f5c9c; }
+.ancient-t { color: #ffb0d2; text-shadow: 0 0 5px #a02860; }
+.craftchips { flex-wrap: nowrap; overflow-x: auto; }
+.craftchips .chip { flex: none; }
+.crafthead { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; }
+.crafthead p { margin: 2px 0 0; font-size: 12px; }
+.craftrow em { display: inline-flex; align-items: center; gap: 3px; }
 /* 23차 장신구 4칸: 인형 아래 작은 칸 한 줄 */
 .doll .accrow { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .doll .accrow .slot { width: auto; height: 52px; }

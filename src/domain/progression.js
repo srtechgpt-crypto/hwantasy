@@ -77,6 +77,17 @@ export function activeSets(defs, bal) {
     return { tier: set.tier, name: set.name, count: n, stage, next, fx };
   });
 }
+// 39차 지역 세트: 정의에 region이 있는 장비(무기 포함, 보통·고대 함께)를 지역마다 세어 2·3·5개 단계를 누적. 등급 세트(activeSets)와 따로 센다
+export function activeRegionSets(defs, bal) {
+  const count = {};
+  for (const d of defs) if (d?.region) count[d.region] = (count[d.region] ?? 0) + 1;
+  return (bal.regionSets ?? []).filter(set => count[set.region]).map(set => {
+    const n = count[set.region], fx = {};
+    let stage = 0;
+    for (const [need, add] of set.stages) if (n >= need) { stage = need; for (const [k, v] of Object.entries(add)) fx[k] = (fx[k] ?? 0) + v; }
+    return { region: set.region, name: set.name, count: n, stage, next: set.stages.find(([need]) => n < need)?.[0] ?? null, fx };
+  });
+}
 // 11차: extra = { str, dex } 변신 무작위 능력치(원래 능력치에 그대로 더함 — 보너스 점수가 아니라 ×pointValue 안 함)
 // 12차: perm = { hp, def, dmg, hit } 도감·칭호 영구 효과(collect.permOf). 체력은 패시브 % 전에 더한다(⑤ #10). 없으면 0
 // 37차: 레벨에 따른 이동 속도 %(5레벨마다 +1, 최대 20). 값이 없는 옛 밸런스는 0
@@ -104,6 +115,14 @@ export function playerStats(level, equip, bal, bonus = NO_BONUS, extra = null, p
   const sets = activeSets(defs, bal);
   let setCrit = 0;
   for (const set of sets) { gear.hp += set.fx.hp; gear.def += set.fx.def; gear.dmg += set.fx.dmg; setCrit += set.fx.crit; }
+  // 39차 지역 세트: 수치는 장비 합에, %는 각 % 합에
+  const regionSets = activeRegionSets(defs, bal);
+  let setSteal = 0, setPoison = 0;
+  for (const { fx } of regionSets) {
+    for (const f of Object.keys(gear)) gear[f] += fx[f] ?? 0;
+    gearHpPct += fx.hpPct ?? 0; gearCrit += fx.crit ?? 0; gearAtkPct += fx.atkPct ?? 0; gearMovePct += fx.movePct ?? 0;
+    setSteal += fx.stealPct ?? 0; setPoison += fx.poisonPct ?? 0;
+  }
   // 10차 무기 계열: 최종 피해 %(dmgPct), 공격 간격 %(speedPct — 최소 간격도 같은 비율), 치명·명중 %p
   const speed = 100 + (wdef?.speedPct ?? 0);
   const a = attributes(level, bonus, bal);
@@ -127,14 +146,14 @@ export function playerStats(level, equip, bal, bonus = NO_BONUS, extra = null, p
     attackMsRaw: (atkBase * (100 - atkPct) * speed) / 10000,
     minAttackMs: Math.round((st.minAttackMs * speed) / 100),
     dmgPct: wdef?.dmgPct ?? 0,
-    poisonPct: pm.poisonPct, evadePct: pm.evadePct, // 28차 다크엘프 독·회피(combat.monsterAttack·World.strike)
+    poisonPct: pm.poisonPct + setPoison, evadePct: pm.evadePct, // 28차 다크엘프 독·회피(combat.monsterAttack·World.strike)
     pierce: wdef?.pierce ?? 0, // 27차 지팡이 마법: 몬스터 방어를 이 % 만큼 무시(combat.baseDamage)
     critPct: pm.critPct + setCrit + (wdef?.crit ?? 0) + gearCrit, lowHpReduce: pm.lowHpReduce, lowHpRatio: pm.lowHpRatio,
-    stealPct: wdef?.stealPct ?? 0, // 23차 흡혈(때린 피해의 %, World.strike)
+    stealPct: (wdef?.stealPct ?? 0) + setSteal, // 23차 흡혈(때린 피해의 %, World.strike)
     movePct: gearMovePct + levelMovePct(level, bal), // 37차 레벨 몫 + 25차 이동 속도 %(World.moveSpeed, 변신과 더함). 시뮬레이터는 걷는 시간 고정
     regenPerTick: k.regenBase + Math.floor(level / k.regenDivisor) + Math.floor(con / st.conPerRegen) + gear.regen,
     regenMs: k.regenMs,
     weapon: weapon ?? { min: bal.combat.bareMin, max: bal.combat.bareMax, enchant: 0 },
-    gear, sets,
+    gear, sets, regionSets,
   };
 }

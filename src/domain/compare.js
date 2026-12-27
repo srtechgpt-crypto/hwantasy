@@ -30,7 +30,7 @@ export function refMonster(level, bal) {
   const maps = bal.maps.filter(m => m.recommendedLevel);
   const dist = m => (level < m.recommendedLevel.min ? m.recommendedLevel.min - level : level > m.recommendedLevel.max ? level - m.recommendedLevel.max : 0);
   const map = [...maps].sort((a, b) => dist(a) - dist(b))[0];
-  const mons = bal.monsters.filter(m => m.mapId === map?.id && !m.isBoss);
+  const mons = bal.monsters.filter(m => m.mapId === map?.id && !m.isBoss && !m.guard);
   const ref = mons.length ? { level: Math.round(mons.reduce((s, m) => s + m.level, 0) / mons.length), def: Math.round(mons.reduce((s, m) => s + m.def, 0) / mons.length) } : { level, def: 0 };
   byLevel.set(level, ref);
   return ref;

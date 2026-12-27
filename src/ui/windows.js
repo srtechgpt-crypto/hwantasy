@@ -1,5 +1,6 @@
 // 창: 가방·상점(잡화상/대장장이)·창고·강화·순간이동. 열려 있으면 게임이 멈춘다(멈춤 사유 'window').
 // 모든 거래는 domain 함수로 새 save 후보를 만들고 G.commit으로 "저장에 성공했을 때만" 확정한다.
+import { towerLock } from '../domain/tower.js'; // 40차
 import { WEAPON_TYPES, ARMOR_LINES } from '../../data/balance.js';
 import { bal } from '../cbal.js'; // 26차: 지금 캐릭터 직업으로 본 밸런스(스킬 이름·숫자·카드 이름)
 import { canWield, clsOf, className, statName } from '../domain/classes.js';
@@ -10,7 +11,7 @@ import { morphDef, unmorph, rollText } from '../domain/morph.js';
 import { itemDef, isGearDef, slotOf, EQUIP_SLOTS, enchantRule } from '../domain/common.js';
 import { compareGear, compareDetail, loadoutStats } from '../domain/compare.js';
 import { validate, statsOf } from '../domain/save.js';
-import { activeSets, needExp, levelMovePct } from '../domain/progression.js';
+import { activeSets, activeRegionSets, needExp, levelMovePct } from '../domain/progression.js';
 import { buffDef } from '../domain/buffs.js';
 import estimate from '../../data/estimate.js';
 import { drawWorldMap, regionAtRatio } from './worldmap.js';
@@ -43,11 +44,15 @@ const itemName = (it) => `${it.enchant ? `+${it.enchant} ` : ''}${itemDef(it.id,
 const isRare = (id) => !!itemDef(id, bal)?.rare;
 // 23차: 영웅(보라)·전설(주황)은 rank로 — 희귀와 같은 자리에 색만 다르게
 // 25차: 이름난 장비(청록)도 같은 자리 — 색 이름은 rank처럼 'named'
-const rankOf = (id) => { const d = itemDef(id, bal); return d?.rank ?? (d?.named ? 'named' : null); };
-const RANK_NAME = { hero: '영웅', legend: '전설', named: '이름난' };
+const rankOf = (id) => { const d = itemDef(id, bal); return d?.rank ?? (d?.named ? 'named' : d?.region ? (d.ancient ? 'ancient' : 'region') : null); }; // 39차: 지역(하늘)·고대(분홍)
+const RANK_NAME = { hero: '영웅', legend: '전설', named: '이름난', region: '지역', ancient: '고대' };
+const REGION_NAME = { ...Object.fromEntries(REGIONS.map((r) => [r.id, r.name])), tower: '망각의 탑' }; // 40차: 탑 장비의 region은 'tower' 하나
+// 그 지역(탑은 그 물건이 나오는 층)의 몬스터 이름들
+const dropMons = (d) => bal.monsters.filter((m) => !m.isBoss && (d.region === 'tower' ? m.drops.some((x) => (x.pool ?? [x.id]).includes(d.id)) : m.mapId === d.region));
+const dropText = (d) => { const l = dropMons(d); return d.region !== 'tower' ? l.map((m) => esc(m.name)).join('·') : d.kind === 'weapon' ? '꼭대기의 망각의 군주' : `${l[0] ? esc(REGION_NAME[l[0].mapId]) : ''} · 꼭대기의 망각의 군주`; };
 const rareCls = (id) => (rankOf(id) ?? (isRare(id) ? 'rare' : ''));
 const nameHtml = (it) => (rankOf(it.id) ? `<span class="${rankOf(it.id)}-t">${esc(itemName(it))}</span>` : isRare(it.id) ? `<span class="rare-t">${esc(itemName(it))}</span>` : esc(itemName(it)));
-const gradeTag = (d) => (d.rank ? `<b class="${d.rank}-t">${RANK_NAME[d.rank]}</b> · ` : d.named ? '<b class="named-t">이름난</b> · ' : d.rare ? '<b class="rare-t">희귀</b> · ' : '');
+const gradeTag = (d) => (d.rank ? `<b class="${d.rank}-t">${RANK_NAME[d.rank]}</b> · ` : d.named ? '<b class="named-t">이름난</b> · ' : d.region ? `<b class="${rankOf(d.id)}-t">${esc(REGION_NAME[d.region])} ${d.ancient ? '고대' : '전용'}</b> · ` : d.rare ? '<b class="rare-t">희귀</b> · ' : '');
 // 25차 큰 갑옷 계열 이름(중갑·경갑·로브)
 const LINE_OF = Object.fromEntries(ARMOR_LINES.map((l) => [l.line, l]));
 const lineOf = (d) => (d.kind === 'armor' && d.slot === 'armor' ? LINE_OF[d.line ?? 'heavy'] : null);
@@ -96,7 +101,7 @@ const TABS = {
   bag: [['items', '가방'], ['enchant', '강화']],
   morph: [['morph', '변신 목록']],
   shop: [['buy', '사기'], ['sell', '팔기'], ['restock', '자동 보충'], ['coin', '보스 코인']],
-  smith: [['buy', '사기'], ['sell', '팔기'], ['enchant', '강화']],
+  smith: [['buy', '사기'], ['craft', '지역 제작'], ['sell', '팔기'], ['enchant', '강화']],
   bank: [['bank', '맡기기·찾기']],
   tele: [['tele', '목적지'], ['recover', '경험치 복구']],
   rates: [['rates', '배율 고르기']],
@@ -104,7 +109,7 @@ const TABS = {
   // 12차: 도감(장비 모으기)·칭호
   me: [['gear', '장비'], ['stats', '능력치'], ['skill', '스킬'], ['reward', '보상'], ['codex', '도감'], ['title', '칭호'], ['doll', '인형']],
   // 6차 큰 지도: [전체] + 지역마다 한 탭(지역 이름은 짧게)
-  map: [['all', '전체'], ...REGIONS.map((r) => [r.id, r.name.split(' ').pop()])],
+  map: [['all', '전체'], ...REGIONS.map((r) => [r.id, r.id.startsWith('tower') ? r.name.replace('망각의 ', '') : r.name.split(' ').pop()])],
 };
 // 배율(3차): 묶음 버튼과 줄 이름. 값은 bal.rates 목록 안에서만 고른다
 const PRESETS = [
@@ -209,7 +214,7 @@ export function initWindows() {
       ? tabList.map(([id, label]) => `<button type="button" class="tab ${cur.tab === id ? 'on' : ''}" data-act="tab" data-tab="${id}">${label}</button>`).join('')
       : '';
     $('winGold').textContent = won(s.player.gold);
-    const body = cur.kind === 'map' ? viewMap : { items: viewItems, enchant: viewEnchant, buy: viewBuy, sell: viewSell, bank: viewBank, tele: viewTele, rates: viewRates, restock: viewRestock, coin: viewCoin, gear: viewGear, stats: viewStats, skill: viewSkill, reward: viewReward, morph: viewMorph, codex: viewCodex, title: viewTitle, recover: viewRecover, doll: viewDoll }[cur.tab];
+    const body = cur.kind === 'map' ? viewMap : { items: viewItems, enchant: viewEnchant, buy: viewBuy, sell: viewSell, bank: viewBank, tele: viewTele, rates: viewRates, restock: viewRestock, coin: viewCoin, craft: viewCraft, gear: viewGear, stats: viewStats, skill: viewSkill, reward: viewReward, morph: viewMorph, codex: viewCodex, title: viewTitle, recover: viewRecover, doll: viewDoll }[cur.tab];
     // 탭 이름 옆 ! (남은 보너스 점수·받을 보상)
     if (cur.kind === 'me') {
       for (const [id, on] of [['stats', inv.unspentPoints(s, bal) > 0], ['reward', inv.readyRewards(s, bal).length > 0], ['codex', col.codexReady(s, bal)], ['title', (G.scene?.newTitles?.size ?? 0) > 0]]) {
@@ -224,7 +229,7 @@ export function initWindows() {
     for (const [k, y] of keep) { const el = $('winBody').querySelector(`[data-keep="${k}"]`); if (el) el.scrollTop = y; }
     if (cur.half) lastSig = sigOf(s);
     $('winBody').dataset.view = cur.kind === 'map' ? 'map' : cur.tab;
-    if (cur.kind === 'map') paintMap();
+    if (cur.kind === 'map') { paintMap(); const on = $('winTabs').querySelector('.tab.on'), bar = $('winTabs'); if (on) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; } // 40차: 고른 탭이 늘 보이게
   }
 
   // ---------- 6차 큰 지도 ----------
@@ -242,7 +247,8 @@ export function initWindows() {
     if (!t) return '';
     const s = G.save, here = { ...s, player: { ...s.player, map: G.scene?.knight ? mapIdAt(G.scene.knight.x, G.scene.knight.y) : s.player.map } };
     const cost = inv.mapTeleportCost(here, t.id, bal);
-    const fav = G.scene?.prefs?.fav === t.id;
+    const fav = G.scene?.prefs?.fav === t.id, lock = towerLock(s, t.id, bal); // 40차
+    if (lock) return `<p class="hint">🔒 ${esc(lock)}</p>`;
     return `<button type="button" class="act primary" data-act="maptele" data-id="${t.id}" ${s.player.gold >= cost && !cur.busy ? '' : 'disabled'}>${esc(t.name)}로 순간이동 · ${won(cost)}원</button>
       <button type="button" class="act favbtn ${fav ? 'on' : ''}" data-act="fav" data-id="${t.id}" aria-pressed="${fav}">${fav ? '★ 즐겨찾기' : '☆ 즐겨찾기'}</button>`;
   }
@@ -346,6 +352,7 @@ export function initWindows() {
       const setName = d.slot && d.slot !== 'armor' && !d.acc && d.tier ? bal.sets?.find((x) => x.tier === d.tier)?.name : null;
       return `${gradeTag(d)}${lineOf(d) && d.line ? lineOf(d).noun : SLOT_NAMES[slotOf(d)]} · ${parts.join(' · ')}${setName ? ` · <small>${setName} 세트</small>` : ''}`;
     }
+    if (d.mat) return `${esc(REGION_NAME[d.mat])}에서만 나오는 재료 — 대장장이 [지역 제작]에서 그 지역 장비를 만듭니다. 상점에서 팔지 않습니다`; // 39차
     if (d.elixir) return `${statName(d.elixir, bal)} 영구 +1 (최대 ${bal.elixirMax}개, 지금 ${(elixirOf(G.save) ?? {})[d.elixir] ?? 0}개)`;
     if (d.dollBox) return `열면 마법인형 ${bal.dolls.length}종 중 하나(이미 있으면 ${won(bal.dollRefund)}원을 돌려받음)`;
     if (d.card) return `<b class="grade g-${d.grade}">${bal.gradeNames[d.grade]}</b> 스킬 카드 — [정보]→[스킬]에서 ${esc(bal.skills.find((k) => k.id === d.card)?.name ?? '')} 레벨을 올리거나, ${bal.cardFuse}장을 합성해 다음 등급 카드로 바꿉니다`;
@@ -458,6 +465,13 @@ export function initWindows() {
         const mon = bal.monsters.find((m) => m.id === d.from);
         rows.push(['이름난 장비', `<b class="named-t">${esc(mon?.name ?? '')}</b>${mon?.isBoss ? '(보스)' : ''}만 떨어뜨림 · 상점 없음${(() => { const set = bal.codex.find((c) => c.items.includes(d.id)); return set ? ` · 도감 「${esc(set.name)}」(${set.items.map((x) => esc(itemDef(x, bal).name)).join('·')})` : ''; })()}`]); // ⑦ #1: 실제 세트 이름
       }
+      if (d.region) { // 39차
+        const mons = dropText(d), line = inv.craftLine(id, bal), set = bal.regionSets.find((x) => x.region === d.region);
+        rows.push([d.ancient ? '고대 장비' : d.region === 'tower' ? '탑 장비' : '지역 장비', `<b class="${rankOf(id)}-t">${esc(REGION_NAME[d.region])}</b>에서만 나옴(${mons}) · 상점 없음${line ? ` · 대장장이 [지역 제작]: ${esc(itemDef(line.mat, bal).name)} ${line.mats}개 + ${won(line.gold)}원` : ''}`]);
+        const at = (st) => st.regionSets.find((x) => x.region === d.region) ?? { count: 0, stage: 0, fx: {} }, a = at(wearing ? base : cur), b2 = at(next);
+        const t = (x) => `${x.count}개${x.stage ? ` (${FX_TEXT(x.fx)})` : ' (효과 없음)'}`;
+        rows.push([`${set.name} 지역 세트`, `${d.region === 'tower' ? '무기까지 13칸 가운데 12개' : '무기까지 5개, 보통·고대를 함께 셈'} — ${stagesText(set)}<br>${wearing ? '빼면' : '지금'} ${t(a)} → ${wearing ? '끼고 있는 지금' : '이걸 끼면'} <b>${t(b2)}</b>`]);
+      }
       const fx = rankFx(d).concat(d.kind === 'weapon' && d.crit && (d.named || ['twohand', 'axe'].includes(d.type)) ? [`치명 +${d.crit}%`] : []);
       if ((d.rank || d.named) && fx.length) rows.push(['특수 효과', `<b class="${d.rank ?? 'named'}-t">${fx.join(' · ')}</b>${NOT_SCORED(d).length ? ` — 비교 ▲▼ 점수에는 ${josa(NOT_SCORED(d).join('·'), '이/가')} 들어가지 않습니다` : ''}`]);
       const label = wearing ? '지금 끼고 있음' : s.bag.some((i) => i.uid === s.equip[slot]) ? '바꿔 끼면' : '끼면';
@@ -493,7 +507,7 @@ export function initWindows() {
   }
 
   // 13차 가방 종류 칩: 전체·장비·물약(회복·버프)·주문서(그 밖). 이번 실행 동안만 기억
-  const BAG_KINDS = [['all', '전체', () => true], ['gear', '장비', (d) => isGearDef(d)], ['potion', '물약', (d) => !!(d.heal || d.buff)], ['scroll', '주문서', (d) => !isGearDef(d) && !d.heal && !d.buff && !d.card], ['card', '카드', (d) => !!d.card]];
+  const BAG_KINDS = [['all', '전체', () => true], ['gear', '장비', (d) => isGearDef(d)], ['potion', '물약', (d) => !!(d.heal || d.buff)], ['scroll', '주문서', (d) => !isGearDef(d) && !d.heal && !d.buff && !d.card && !d.mat], ['mat', '재료', (d) => !!d.mat], ['card', '카드', (d) => !!d.card]];
   let bagKind = 'all';
   function bagFilter(s) {
     const k = BAG_KINDS.find((x) => x[0] === bagKind) ?? BAG_KINDS[0];
@@ -844,14 +858,18 @@ export function initWindows() {
     return `<div class="loadouts"><b>장비 세트</b>${cells}</div>`;
   }
   // 10차 세트 효과: 7부위(갑옷 큰 칸 제외) 같은 등급 3·5·7개
-  const FX_TEXT = (fx) => [fx.hp && `체력 +${fx.hp}`, fx.def && `방어 +${fx.def}`, fx.dmg && `피해 +${fx.dmg}`, fx.crit && `치명 +${fx.crit}%`].filter(Boolean).join(' · ');
+  const FX_TEXT = (fx) => [fx.hp && `체력 +${fx.hp}`, fx.def && `방어 +${fx.def}`, fx.dmg && `피해 +${fx.dmg}`, fx.crit && `치명 +${fx.crit}%`, fx.hit && `명중 +${fx.hit}%`, fx.regen && `회복 +${fx.regen}`, fx.hpPct && `최대 체력 +${fx.hpPct}%`, fx.atkPct && `공격 간격 −${fx.atkPct}%`,
+    fx.movePct && `이동 +${fx.movePct}%`, fx.stealPct && `흡혈 ${fx.stealPct}%`, fx.poisonPct && `독 ${fx.poisonPct}%`].filter(Boolean).join(' · ');
+  const stagesText = (set) => set.stages.map(([n, fx]) => `${n}개 ${FX_TEXT(fx)}`).join(' / ');
   function setBox(s) {
     const defs = EQUIP_SLOTS.map((sl) => itemDef(s.bag.find((i) => i.uid === s.equip[sl])?.id, bal)).filter(Boolean);
     const sets = activeSets(defs, bal);
     const lines = sets.length ? sets.map((x) => `<p>${x.stage ? `<b>${esc(x.name)} 세트 ${x.stage}단계</b> — ${FX_TEXT(x.fx)}` : `<span class="off">${esc(x.name)} 세트</span>`}
         <small>(${x.count}/7개${x.next ? ` · ${x.next}개면 다음 단계` : ''})</small></p>`).join('')
       : '<p class="off">같은 등급 부위(투구·티셔츠·망토·장갑·벨트·바지·부츠)를 3개 끼면 세트 효과가 붙습니다.</p>';
-    return `<div class="setbox">${lines}</div>`;
+    // 39차 지역 세트(무기 포함 5개)
+    const rg = activeRegionSets(defs, bal).map((x) => `<p>${x.stage ? `<b class="region-t">${esc(x.name)} 지역 세트</b> — ${FX_TEXT(x.fx)}` : `<span class="off">${esc(x.name)} 지역 세트</span>`} <small>(${x.count}/${bal.regionSets.find((r) => r.region === x.region)?.stages.at(-1)[0] ?? 5}개${x.next ? ` · ${x.next}개면 다음 단계` : ''})</small></p>`).join('');
+    return `<div class="setbox">${lines}${rg}</div>`;
   }
 
   // 능력치: 힘·민첩·체력 + 보너스 점수 나누기(확정 전 미리 보기) + 마을에서 다시 나누기
@@ -923,7 +941,7 @@ export function initWindows() {
     return parts.length ? `<p class="named-t">${parts.join(' · ')}</p>` : '';
   }
   const CODEX_GROUPS = [['무기 모음', (id) => id.startsWith('wpn')], ['머리·몸 (투구·티셔츠·망토·장갑)', (id) => id.startsWith('top')],
-    ['허리·다리 (벨트·바지·부츠)', (id) => id.startsWith('low')], ['빛나는 장비', (id) => id.startsWith('rare')], ['특별', (id) => ['body', 'lich', 'drake', 'wyrm'].includes(id)], ['이름난 장비 (몬스터마다 하나)', (id) => id.startsWith('named')]]; // 21차 ⑤ #12, 25차
+    ['허리·다리 (벨트·바지·부츠)', (id) => id.startsWith('low')], ['빛나는 장비', (id) => id.startsWith('rare')], ['특별', (id) => ['body', 'lich', 'drake', 'wyrm'].includes(id)], ['이름난 장비 (몬스터마다 하나)', (id) => id.startsWith('named')], ['지역 장비 (그 지역에서만)', (id) => id.startsWith('rg_') || id.startsWith('tw_')]]; // 21차 ⑤ #12, 25차
   function viewCodex(s) {
     const done = col.doneSets(s.codex, bal).length, total = bal.codex.length, p = col.permOf({ ...s, title: null, equip: {} }, bal); // 25차: 낀 장비의 경험치·돈 %는 빼고
     const sum = col.fxText(p) || '아직 없음';
@@ -1163,6 +1181,27 @@ export function initWindows() {
     return `<div class="coinhead">${icon('bossCoin')}<b>보스 코인 ${won(have)}개</b><span class="sub-t">폐광의 큰울림 2개 · 망령 기사왕 4개를 반드시 떨어뜨립니다</span></div><div class="list coinlist" data-keep="coin">${rows}</div>`;
   }
 
+  // ---------- 39차 지역 제작(대장장이) ----------
+  // 위: 지역 칩(가진 재료 수), 가운데: 나오는 몬스터·세트 효과, 아래: 5칸 × 보통/고대. 줄을 누르면 오른쪽에 설명
+  function viewCraft(s) {
+    if (!bal.craft?.length) return '<p class="hint">지금은 만들 수 있는 지역 장비가 없습니다.</p>'; // ⑦ #3
+    const list = bal.craft, best = [...list].sort((a, b) => inv.countItem(s, b.mat) - inv.countItem(s, a.mat))[0];
+    const c = list.find((x) => x.region === cur.rg) ?? (inv.countItem(s, best.mat) ? best : list.find((x) => x.region === 'field'));
+    const have = inv.countItem(s, c.mat), set = bal.regionSets.find((x) => x.region === c.region), mats = itemDef(c.mat, bal);
+    const chips = list.map((x) => `<button type="button" class="chip ${x === c ? 'on' : ''}" data-act="crg" data-id="${x.region}">${esc(REGION_NAME[x.region].split(' ').pop())}${inv.countItem(s, x.mat) ? ` <small>${won(inv.countItem(s, x.mat))}</small>` : ''}</button>`).join('');
+    const mons = bal.monsters.filter((m) => (c.region === 'tower' ? m.p40 : m.mapId === c.region) && !m.isBoss && !m.guard);
+    const pick = c.items.find((x) => x.id === cur.craftId) ?? c.items[0];
+    const rows = c.items.map((x) => `<button type="button" class="row-item craftrow ${rareCls(x.id)} ${x === pick ? 'on' : ''}" data-act="crpick" data-id="${x.id}">${icon(x.id)}<span>${nameHtml({ id: x.id })}${cmpMark(s, x.id)}</span><em class="${have >= x.mats ? 'ok-t' : 'sub-t'}">${icon(c.mat, 'mini')}${won(Math.min(have, x.mats))}/${won(x.mats)}</em></button>`).join('');
+    const can = have >= pick.mats && s.player.gold >= pick.gold && !cur.busy;
+    return `<div class="chips craftchips" data-keep="crg">${chips}</div>
+      <div class="crafthead">${icon(c.mat)}<div><b>${esc(mats.name)} ${won(have)}개</b> <span class="sub-t">— ${esc(REGION_NAME[c.region])} (Lv ${mons[0].level}~${mons.at(-1).level})의 ${c.region === 'tower' ? '모든 몬스터(수호자 3개·군주 20개는 꼭)' : mons.map((m) => esc(m.name)).join('·')}</span>
+        <p class="region-t">${esc(set.name)} 지역 세트: ${stagesText(set)}</p></div></div>
+      <div class="split buysplit"><div class="list" data-keep="craft">${rows}</div><div class="side buyside"><div class="detail">${icon(pick.id, 'big')}<h3>${nameHtml({ id: pick.id })}</h3><p>${itemInfo({ id: pick.id, enchant: 0 })}</p>${cmpLine(s, pick.id)}
+        <p class="sum">${esc(mats.name)} <b class="${have >= pick.mats ? 'ok-t' : 'bad-t'}">${won(have)}/${won(pick.mats)}</b> · <b class="${s.player.gold >= pick.gold ? '' : 'bad-t'}">${won(pick.gold)}원</b></p>
+        <div class="btns"><button type="button" class="act primary" data-act="craft" data-id="${pick.id}" ${can ? '' : 'disabled'}>만들기</button></div>
+        <p class="hint">사냥하다 바로 떨어지기도 합니다. 상점에서는 팔지 않습니다.</p></div>${guideCard(s, pick.id, 0)}</div></div>`;
+  }
+
   // ---------- 13차 자동 보충(잡화상) ----------
   // 줄마다 목표 개수(◀ ▶, bal.restockSteps). 바꾸면 바로 저장. 아래: 지금 마을에 오면 살 것·합계 + [지금 채우기]
   function viewRestock(s) {
@@ -1268,8 +1307,9 @@ export function initWindows() {
   function viewTele(s) {
     const rows = bal.teleport.map((t) => {
       const m = bal.maps.find((x) => x.id === t.id);
-      const can = cur.scroll ? inv.countItem(s, 'huntScroll') > 0 : s.player.gold >= t.price;
-      return `<div class="tele"><div><h3>${t.name}</h3><p>권장 레벨 ${m.recommendedLevel.min}~${m.recommendedLevel.max}</p></div>
+      const lock = towerLock(s, t.id, bal), lv = m.recommendedLevel; // 40차
+      const can = !lock && (cur.scroll ? inv.countItem(s, 'huntScroll') > 0 : s.player.gold >= t.price);
+      return `<div class="tele"><div><h3>${t.name}</h3><p>${lock ? `🔒 ${esc(lock)}` : lv ? `권장 레벨 ${lv.min}~${lv.max}` : '탑의 주인이 있는 곳 · 레벨 78 보스'}</p></div>
         <em>${cur.scroll ? '주문서 1장' : t.price ? `${won(t.price)}원` : '무료'}</em><button type="button" class="act primary" data-act="tele" data-id="${t.id}" ${can ? '' : 'disabled'}>이동</button></div>`;
     }).join('');
     if (cur.scroll) return `<p class="hint">갈 곳을 고르면 주문서 1장을 씁니다(지금 ${won(inv.countItem(s, 'huntScroll'))}장). 창을 닫으면 쓰지 않습니다.</p>${rows}`;
@@ -1547,6 +1587,15 @@ export function initWindows() {
         if (cur.busy) return;
         const name = itemDef(d.id, bal).name;
         deal(inv.coinBuy(s, d.id, 1, bal), 'coinBuy', { okText: `${name}(으)로 바꿨습니다`, after: () => { hud.log(`보스 코인 교환 · ${esc(name)}`); G.scene?.refreshHud(true); } });
+        return;
+      }
+      case 'crg': cur.rg = d.id; cur.craftId = null; msg(''); break;
+      case 'crpick': cur.rg = inv.craftLine(d.id, bal)?.region ?? cur.rg; cur.craftId = d.id; msg(''); break;
+      case 'craft': {
+        if (cur.busy) return;
+        const name = itemDef(d.id, bal).name;
+        cur.rg = inv.craftLine(d.id, bal)?.region; cur.craftId = d.id;
+        deal(inv.craftGear(s, d.id, bal), 'craft', { okText: `${josa(name, '을/를')} 만들었습니다`, after: () => { G.scene?.snd?.sfx?.('item'); hud.log(`지역 제작 · <span class="${rareCls(d.id)}-t">${esc(name)}</span>`); G.scene?.refreshHud(true); } });
         return;
       }
       case 'rsnow': { if (cur.busy) return; G.scene?.tryRestock(true); return; }

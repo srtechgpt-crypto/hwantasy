@@ -2,6 +2,7 @@ import { clone, fail, integer, itemDef, EQUIP_SLOTS, isGearDef, slotOf, isLocked
 import { bossDef, chestRemainMs } from './boss.js';
 import { addExp, bonusPoints, validBonus, needExp } from './progression.js';
 import { TELEPORTS } from '../../data/maps.js';
+import { towerLock } from './tower.js';
 import { validate, statsOf, settleHp, loadoutNameOk } from './save.js';
 import { applyBuffItem } from './buffs.js';
 import { morphInto } from './morph.js';
@@ -351,6 +352,7 @@ export function useHuntScroll(save, destId, bal) {
   if (!dest || !point) return fail('갈 수 없는 곳입니다');
   return transaction(save, bal, next => {
     if (next.player.hp <= 0) return fail('쓰러진 상태에서는 이동할 수 없습니다');
+    const lock = towerLock(next, destId, bal); if (lock) return fail(lock); // 40차: 주문서를 쓰기 전에
     if (take(next, 'huntScroll', 1)) return fail('사냥터 이동 주문서가 없습니다');
     Object.assign(next.player, { map: destId, x: point.x, y: point.y });
     return { ok: true, save: next };
@@ -364,6 +366,7 @@ export function teleport(save, destId, bal) {
   return transaction(save, bal, next => {
     if (next.player.map !== bal.town.id) return fail('마을에서만 순간이동할 수 있습니다');
     if (next.player.hp <= 0) return fail('쓰러진 상태에서는 이동할 수 없습니다');
+    const lock = towerLock(next, destId, bal); if (lock) return fail(lock); // 40차: 돈을 쓰기 전에
     if (next.player.gold < dest.price) return fail('돈이 부족합니다');
     next.player.gold -= dest.price;
     Object.assign(next.player, { map: destId, x: point.x, y: point.y });
@@ -658,6 +661,7 @@ export function mapTeleport(save, destId, bal) {
   if (!point || cost === null) return fail('갈 수 없는 곳입니다');
   return transaction(save, bal, next => {
     if (next.player.hp <= 0) return fail('쓰러진 상태에서는 이동할 수 없습니다');
+    const lock = towerLock(next, destId, bal); if (lock) return fail(lock); // 40차
     if (next.player.gold < cost) return fail(`돈이 부족합니다(${cost.toLocaleString('ko-KR')}원)`);
     next.player.gold -= cost;
     Object.assign(next.player, { map: destId, x: point.x, y: point.y });
@@ -676,6 +680,26 @@ export function coinBuy(save, id, count, bal) {
     if (take(next, 'bossCoin', need)) return fail('보스 코인이 모자랍니다');
     if (insert(next, 'bag', id, count, bal)) return fail('가방에 자리가 없습니다');
     return { ok: true, save: next, coins: need };
+  });
+}
+
+// ---------- 39차 지역 제작(대장장이) ----------
+// 그 지역 재료 + 돈 → 지역 장비 하나(+0 확정, 난수 없음). bal은 직업 보기를 넘기면 그 직업 무기 줄이 들어 있다
+export function craftLine(id, bal) {
+  for (const c of bal.craft ?? []) { const x = c.items.find(i => i.id === id); if (x) return { ...x, mat: c.mat, region: c.region }; }
+  return null;
+}
+export function craftGear(save, id, bal) {
+  const line = craftLine(id, bal);
+  if (!line || !itemDef(id, bal)) return fail('만들 수 없는 장비입니다');
+  return transaction(save, bal, next => {
+    if (countItem(next, line.mat) < line.mats) return fail(`${itemDef(line.mat, bal).name} ${line.mats}개가 필요합니다`);
+    if (next.player.gold < line.gold) return fail('돈이 부족합니다');
+    if (take(next, line.mat, line.mats)) return fail('재료가 모자랍니다');
+    next.player.gold -= line.gold;
+    if (insert(next, 'bag', id, 1, bal)) return fail('가방에 자리가 없습니다');
+    settleHp(next, bal);
+    return validate(next, bal).ok ? { ok: true, save: next, line } : fail('만든 뒤 기록 검사에 실패했습니다'); // ⑤ #3
   });
 }
 

@@ -148,7 +148,23 @@ export const ZONES = [
   { id: 'canyon', land: 'canyon', x0: 324, x1: 384, y0: 44, y1: 88, objs: CANYON, extra: ['canyon_ground', 'decal30', 'canyon_lava'] }, // 36차
   { id: 'lair', land: 'lair', x0: 324, x1: 384, objs: CANYON, extra: ['canyon_ground', 'decal30', 'canyon_lava'] }, // 38차
 ].map((z) => ({ y0: 0, y1: 44, ...z }));
-export const LOOK_END = 384;
+// 40차 망각의 탑: 층마다 빛깔이 다른 성터 돌(도구/그림40.py가 다시 칠한 tw1~6). 돌문양은 같아도 색·수정 빛으로 층을 알아봄
+const TW_LOOK = [ // [벽 메움, 어두운 얼룩, 밝은 얼룩, 수정 그림 둘, 빛]
+  ['#1c1c22', '14,12,18', '255,220,170', 'candle', 'brazier', 0xffb060], ['#0c1a30', '6,14,40', '120,210,255', 'crys', 'crys', 0x58c8ff], ['#1c1030', '18,8,40', '220,150,255', 'crys_v', 'crys_p', 0xb870ff],
+  ['#240a0e', '30,4,8', '255,120,90', 'crys_r', 'crys_f', 0xff5030], ['#2a1a08', '40,20,6', '255,230,140', 'candle', 'crys_f', 0xffc850], ['#0a0812', '4,2,10', '190,120,255', 'crys_p', 'crys_v', 0xa050ff]];
+for (const [i, [wall, lo, hi, a, b, glow]] of TW_LOOK.entries()) {
+  const n = i + 1, p = `tw${n}_`;
+  LANDS[`tower${n}`] = { src: `${p}ground`, hi: 'b', wall, spot: [lo, hi], shadow: 'rgba(4,2,8,.45)' };
+  ZONES.push({ id: `tower${n}`, land: `tower${n}`, x0: 384 + (i % 3) * 40, x1: 424 + (i % 3) * 40, y0: i < 3 ? 44 : 0, y1: i < 3 ? 88 : 44, extra: [`${p}ground`, 'decal31'], objs: [
+    { c: 12, r: 10, w: 2, h: 2, img: ['wall0', 'wall1', 'wall0', 'wall2', 'wall0', 'wall3', 'wall0'].map((k) => p + k), top: [`${p}wall_top0`, `${p}wall_top1`], wall: true, sh: 34 },
+    { c: 12, r: 10, w: 2, h: 2, img: [`${p}rubble`], sh: 32 },
+    { c: 0, r: 28, w: 2, h: 2, img: ['coffin', `${p}rubble`], sh: 32 },
+    { c: 17, r: 9, w: 1, h: 1, img: ['bones', 'tomb'], sh: 16 },
+    { c: 8, r: 12, w: 1, h: 1, img: [a], sh: 14, glow },
+    { c: 8, r: 13, w: 1, h: 1, img: [b], sh: 14, glow },
+  ] });
+}
+export const LOOK_END = 504;
 for (const z of ZONES) z.imgs = [...z.extra, ...new Set(z.objs.flatMap((o) => [...o.img, ...(o.top ?? [])]))];
 // 물을 건너는 나무다리: 숲 개울 하나, 33차 호수 둘(LAKE_BRIDGES). x0·x1은 양쪽 땅까지 1칸씩 걸침, 그 안쪽이 물 칸
 export const BRIDGES = { forest: [{ x0: 109, x1: 113, y0: 19, y1: 25 }], lake: LAKE_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1 })), icecave: ICE_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1, ice: true })), canyon: LAVA_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1, stone: true })), lair: LAIR_BRIDGES.map((b) => ({ ...b, x0: b.x0 - 1, x1: b.x1 + 1, stone: true })) };
@@ -161,11 +177,14 @@ export const MON_ART = { jelly: { top: 23 }, mouse: { top: 17 }, hopfrog: { top:
   minecart: { top: 30 }, molefiend: { top: 37 }, bonesoldier: { top: 35 }, gravekeeper: { top: 40 }, // 32차
   reedturtle: { top: 28 }, bladefly: { top: 31 }, capling: { top: 30 }, sporemoth: { top: 35 }, // 33차
   frostling: { top: 38 }, icegolem: { top: 39 }, // 34차
-  lavahound: { top: 34 }, scalelancer: { top: 38 }, lavagiant: { top: 41 } }; // 36차
+  lavahound: { top: 34 }, scalelancer: { top: 38 }, lavagiant: { top: 41 }, // 36차
+  tw1a: { top: 35 }, tw1b: { top: 34 }, tw2a: { top: 28 }, tw2b: { top: 38 }, tw3a: { top: 31 }, tw3b: { top: 40 }, tw4a: { top: 28 }, tw4b: { top: 37 }, tw5a: { top: 34 }, tw5b: { top: 39 }, // 40차 탑(다시 칠한 그림)
+  tw1g: { top: 59, size: 72 }, tw2g: { top: 57, size: 72 }, tw3g: { top: 47, size: 72 }, tw4g: { top: 62, size: 72 }, tw5g: { top: 53, size: 72 } }; // 수호자(1.5배)
 // 보스: 정사각 칸(size) 한 줄 — 0·1 서기, 2~7 걷기, 8~13 주먹, 14~21 땅 울림, 22~29 쓰러짐
 export const BOSS_ART = { boss: { top: 57, size: 96, origin: 87 / 96, die: [22, 29], rate: 9, hold: 1700 },
   lich: { top: 70, size: 96, origin: 87 / 96, die: [22, 29], rate: 9, hold: 1700, body: 34 }, drake: { top: 75, size: 112, origin: 101 / 112, die: [22, 29], rate: 9, hold: 1700, body: 36 },
-  wyrm: { top: 112, size: 168, origin: 152 / 168, die: [22, 29], rate: 8, hold: 2200, body: 54 } }; // 38차(서리 용 그림을 용암빛으로 칠하고 1.5배)
+  wyrm: { top: 112, size: 168, origin: 152 / 168, die: [22, 29], rate: 8, hold: 2200, body: 54 },
+  lord: { top: 105, size: 144, origin: 131 / 144, die: [22, 29], rate: 8, hold: 2200, body: 46 } }; // 40차(기사왕 그림을 어둡게 칠하고 1.5배) · 38차(서리 용 그림을 용암빛으로 칠하고 1.5배)
 export const MON_ORIGIN = 42 / 48;
 const ATK_MS = 420, HURT_MS = 200;
 // 지금 자세의 칸 번호. now·atkAt·hurtAt = 게임 시계(ms)
@@ -203,6 +222,7 @@ export function groundKinds(wmap, w = LOOK_W) {
     const v = wmap.ground[y][x];
     if (y >= 44 && x < 84) return v === WATER ? 'w' : v === ROAD ? 'd' : 'g'; // 33차 호숫가
     if (y >= 44 && x < 140) return hash(x >> 2, (y + (x >> 2)) >> 2) % 9 < 3 || (hash(x >> 1, y >> 1) % 13 === 0) ? 'm' : 'o'; // 33차 골짜기: m 보랏빛 이끼 · o 흙
+    if (x >= 384) return hash(x >> 2, (y + (x >> 3)) >> 2) % 9 < 4 || (y % 44 > 18 && y % 44 < 26 && hash(x, y) % 5) ? 'b' : 'r'; // 40차 탑: b 돌판 · r 닳은 바닥
     if (x >= 324) { // 38차 위층 고룡의 둥지도 같은 땅 · 36차 협곡: w 용암 · v 붉은 땅(용암가 2칸은 재) · a 재
       if (v === WATER) return 'w';
       for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (wmap.ground[y + j]?.[x + i] === WATER) return 'a';
@@ -261,7 +281,7 @@ export function findObjects(wmap, zone = ZONES[0]) {
 
 export function preloadLook(scene) {
   for (const k of IMG_KEYS) scene.load.image(`lk_${k}`, `assets/look/${k}.png`);
-  for (const id of Object.keys(MON_ART)) scene.load.spritesheet(`lk_mon_${id}`, `assets/look/mon_${id}.png`, { frameWidth: 48, frameHeight: 48 });
+  for (const [id, a] of Object.entries(MON_ART)) scene.load.spritesheet(`lk_mon_${id}`, `assets/look/mon_${id}.png`, { frameWidth: a.size ?? 48, frameHeight: a.size ?? 48 });
   for (const [id, a] of Object.entries(BOSS_ART)) scene.load.spritesheet(`lk_mon_${id}`, `assets/look/mon_${id}.png`, { frameWidth: a.size, frameHeight: a.size });
   for (const id of Object.keys(TENTS)) scene.load.spritesheet(`lk_npc_${id}`, `assets/look/npc_${id}.png`, { frameWidth: 32, frameHeight: 36 });
 }
@@ -281,7 +301,7 @@ export function buildLook(scene, wmap) {
     for (const u of r.used) used.add(u);
     for (const o of r.objs) {
       const im = scene.add.image(o.x, o.y, `lk_${o.img}`).setOrigin(0.5, 1).setFlipX(o.flip).setDepth(10 + o.y / 1000);
-      props.push(im); if ((z.id === 'icecave' || z.id === 'frost') && o.x + im.width / 2 > z.x1 * 16) im.setCrop(0, 0, im.width / 2 + z.x1 * 16 - o.x, im.height); // 36차: 동굴 끝 얼음이 옆 협곡 화면으로 삐져나오지 않게
+      props.push(im); if ((z.id === 'icecave' || z.id === 'frost' || z.id.startsWith('tower')) && o.x + im.width / 2 > z.x1 * 16) im.setCrop(0, 0, im.width / 2 + z.x1 * 16 - o.x, im.height); // 36차: 동굴 끝 얼음이 옆 협곡 화면으로 삐져나오지 않게
       if (im.height > 34 && !o.wall) tall.push(im); // 기사가 뒤에 있으면 비쳐 보일 것(나무·집)
       if (o.glow && glowTexture(scene)) { const g = scene.add.image(o.x, o.y - 9, 'lk_glow').setTint(o.glow).setBlendMode('ADD').setAlpha(0.42).setDepth(976); props.push(g); glows.push(g); }
     }
@@ -337,7 +357,7 @@ function paintZone(scene, wmap, z, kinds, { objs, used }) {
     let d = -1;
     if (z.id === 'town' || z.id === 'lake') d = flower >= 0 ? (n >>> 3) % 4 : grass && n % 100 < 11 ? 4 + ((n >>> 8) % 3) : k === 'd' && n % 100 < 6 ? 7 : -1;
     else if (mine) d = n % 100 < 13 ? 6 + [0, 1, 2, 0, 1, 2, 3][(n >>> 8) % 7] : -1;
-    else if (z.id === 'ruin' || z.id === 'crypt') d = n % 100 < 12 ? (k === 'b' || k === 'l' ? [2, 4, 4, 0, 2][(n >>> 8) % 5] : [3, 2, 3, 0, 3, 1, 2][(n >>> 8) % 7]) : -1;
+    else if (z.id === 'ruin' || z.id === 'crypt' || z.id.startsWith('tower')) d = n % 100 < 12 ? (k === 'b' || k === 'l' ? [2, 4, 4, 0, 2][(n >>> 8) % 5] : [3, 2, 3, 0, 3, 1, 2][(n >>> 8) % 7]) : -1;
     else if (FIERY.has(z.id)) d = -1; // 36차: 풀·꽃 장식 없음
     else if (z.id === 'icecave') d = k === 'j' && n % 100 < 10 ? [5, 7, 8][(n >>> 8) % 3] : -1; // 34차
     else if (z.id === 'frost') d = n % 100 < 15 && k === 'n' ? [5, 6, 5, 7, 5, 8][(n >>> 8) % 6] : -1;

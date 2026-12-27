@@ -2,11 +2,13 @@
 // 4차: 폭 204 → 264. x < OLD_W(204)는 3차와 같은 모양(같은 난수 순서) — 바뀌는 곳은 성터로 가는 굴(CHANGED_4)뿐.
 // 21차: 폭 264 → 324. x < RUIN_W(264)는 20차와 같은 모양 — 바뀌는 곳은 서리 봉우리로 가는 굴(TUNNEL2·FROST_PATH)뿐.
 // 마을·들판 좌표는 1차와 같다(1차 저장 위치가 그대로 맞음). 타일 번호 = 행 × 28 + 열 (assets/tiles.png, 16×16).
+import { FLOORS40, TOWER_STAIRS, TOWER_X0, belowSpot } from './tower.js';
 const COLS = 28;
 const t = (c, r) => r * COLS + c;
 
 export const TILE = 16;
-export const W = 384; // 36차: 324 → 384(동쪽 끝 아래층 = 불타는 협곡, 위층은 아직 막힘)
+export const W = 504; // 36차: 324 → 384(협곡·둥지), 40차: 384 → 504(망각의 탑 여섯 층, data/tower.js)
+export const LAVA_W = TOWER_X0; // 36~39차의 폭(이 안쪽은 바꾸지 않는다)
 export const ICE_W = 324; // 21~35차의 폭(이 안쪽은 바꾸지 않는다)
 export const OLD_W = 204; // 3차까지의 폭(이 안쪽은 모양을 바꾸지 않는다)
 export const RUIN_W = 264; // 4차~20차의 폭(21차: 이 안쪽은 굴 칸 말고 바꾸지 않는다)
@@ -27,8 +29,9 @@ export const REGIONS = [
   { id: 'lake', name: '갈대 호숫가', x0: 24, x1: 84, y0: H0, y1: H }, // 33차(아래층이지만 바깥 — 어둡지 않음)
   { id: 'glen', name: '버섯 골짜기', x0: 84, x1: 140, y0: H0, y1: H },
   { id: 'icecave', name: '얼음 동굴', x0: RUIN_W, x1: ICE_W, y0: H0, y1: H }, // 34차
-  { id: 'canyon', name: '불타는 협곡', x0: ICE_W, x1: W, y0: H0, y1: H }, // 36차(바깥 — 어둡지 않음)
-  { id: 'lair', name: '고룡의 둥지', x0: ICE_W, x1: W }, // 38차: 협곡 동쪽 끝 용암 계단으로만(위층이지만 서리 봉우리와 이어지지 않음)
+  { id: 'canyon', name: '불타는 협곡', x0: ICE_W, x1: LAVA_W, y0: H0, y1: H }, // 36차(바깥 — 어둡지 않음)
+  { id: 'lair', name: '고룡의 둥지', x0: ICE_W, x1: LAVA_W }, // 38차: 협곡 동쪽 끝 용암 계단으로만(위층이지만 서리 봉우리와 이어지지 않음)
+  ...FLOORS40.map(({ id, name, x0, x1, y0, y1 }) => ({ id, name, x0, x1, y0, y1 })), // 40차
 ].map(r => ({ y0: 0, y1: H0, ...r }));
 // 32차 계단: 조이스틱으로 (x, y) 칸 가운데를 밟으면 to 칸으로. 걸을 수 있는 칸 위에 그림만 얹는다(옛 지도 칸은 그대로)
 export const STAIRS = [
@@ -47,6 +50,7 @@ export const STAIRS = [
   { id: 'canyonUp', kind: 'up', look: 'lavastep', x: 330, y: 66, to: { x: 314, y: 70 } },
   { id: 'lairDown', kind: 'down', look: 'lavastep', x: 380, y: 66, to: { x: 335, y: 22 } }, // 38차
   { id: 'lairUp', kind: 'up', look: 'lavastep', x: 331, y: 22, to: { x: 379, y: 70 } },
+  ...TOWER_STAIRS, // 40차: 층마다 오르내림(잠금은 domain/tower.js)
 ];
 // 32차 보물 상자(칸). 다시 닫히는 시간·보상은 balance.chest
 export const CHESTS = [
@@ -69,6 +73,7 @@ export const BOSS_ROOMS = [
   { id: 'lich', name: '기사왕의 방', x0: 250, x1: 262, y0: 14, y1: 30 },
   { id: 'drake', name: '서리 용의 둥지', x0: 310, x1: 322, y0: 14, y1: 30 }, // 21차
   { id: 'wyrm', name: '용암 고룡의 싸움터', x0: 345, x1: 372, y0: 12, y1: 33 }, // 38차: 용암 호수 가운데 둥근 바위섬(ARENA)을 감싼 네모
+  { id: 'lord', name: '망각의 왕좌', x0: 478, x1: 502, y0: 4, y1: 40 }, // 40차: 탑 꼭대기 둥근 방
 ];
 // 38차 싸움터 바위섬(칸, 타원)과 서쪽 대기 바위에서 건너오는 돌다리
 export const ARENA = { x: 358.5, y: 22.5, rx: 12.6, ry: 9.8 };
@@ -98,6 +103,7 @@ export const TELEPORTS = [
   { id: 'glen', x: 132 * TILE + 8, y: 50 * TILE + 8 },
   { id: 'icecave', x: 274 * TILE + 8, y: 50 * TILE + 8 }, // 34차
   { id: 'canyon', x: 334 * TILE + 8, y: 66 * TILE + 8 }, // 36차
+  ...FLOORS40.map(f => { const s = belowSpot(f); return { id: f.id, x: s.x * TILE + 8, y: s.y * TILE + 8 }; }), // 40차
 ];
 
 // 마을 NPC(칸). kind는 창 종류
@@ -178,6 +184,12 @@ export const ZONES = [
   // 36차: 계단 쪽은 약한 것, 강 건너는 센 것
   { id: 'canyonNear', mapId: 'canyon', x0: 328, x1: 348, y0: 48, y1: 86, monsters: ['lavahound', 'lavahound', 'scalelancer'], count: 18 },
   { id: 'canyonFar', mapId: 'canyon', x0: 359, x1: 381, y0: 48, y1: 86, monsters: ['scalelancer', 'lavagiant'], count: 16 },
+  // 40차 탑: 층마다 일반 몬스터 둘(들어오는 쪽·깊은 쪽)과 수호자 하나
+  ...FLOORS40.slice(0, 5).flatMap(f => {
+    const near = { x0: f.x0 + 2, x1: f.x1 - 2, y0: f.y0 + 2, y1: f.y1 - 3 }, a = `tw${f.n}a`, b = `tw${f.n}b`;
+    return [{ id: `${f.id}Near`, mapId: f.id, ...near, monsters: [a, a, b], count: 16 }, { id: `${f.id}Far`, mapId: f.id, ...near, monsters: [b, a], count: 14 },
+      { id: `${f.id}Guard`, mapId: f.id, x0: f.guard.x, x1: f.guard.x + 1, y0: f.guard.y, y1: f.guard.y + 1, monsters: [`tw${f.n}g`], count: 1 }];
+  }),
 ];
 
 function rng(seed) {
@@ -446,6 +458,32 @@ function buildLair({ ground, deco, over, solid }) {
   }
 }
 
+// 40차 망각의 탑(별도 난수, x 384~503만): 글자 그림대로 벽을 세우고, 바닥에 넓은 자리만 골라 장식을 놓는다
+function buildTower({ ground, deco, over, solid }) {
+  for (const f of FLOORS40) {
+    const fr = rng(20261240 + f.n), pick = a => a[Math.floor(fr() * a.length)];
+    const put = (name, x, y) => {
+      const o = OBJECTS[name];
+      for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) {
+        const idx = t(o.c + i, o.r + j);
+        if (j >= o.h - o.solidRows) { deco[y + j][x + i] = idx; solid[y + j][x + i] = true; } else over[y + j][x + i] = idx;
+      }
+    };
+    for (let y = f.y0; y < f.y1; y++) for (let x = f.x0; x < f.x1; x++) { ground[y][x] = pick(CAVE_FLOOR); solid[y][x] = false; }
+    f.plan.forEach((line, r) => [...line].forEach((ch, c) => { if (ch === '#') put('wallRock', f.x0 + c * 2, f.y0 + r * 2); }));
+    const keep = [f.down, belowSpot(f), f.up, f.guard, f.up && { x: f.up.x - 3, y: f.up.y }].filter(Boolean);
+    // 벽에서 1칸, 다른 물건에서 2칸 떨어진 자리에만 → 어디서도 길이 막히지 않는다
+    const props = [];
+    const clear = (x, y, w, h) => {
+      for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) if (solid[j]?.[i] !== false || deco[j][i] >= 0 || over[j][i] >= 0) return false;
+      return props.every(p => x + w + 1 < p.x || x > p.x + p.w + 1 || y + h + 1 < p.y || y > p.y + p.h + 1) && !keep.some(v => x + w > v.x - 2 && x < v.x + 3 && y + h > v.y - 2 && y < v.y + 3);
+    };
+    const KIT = f.n === 6 ? ['crystalP', 'crystalP', 'crystal'] : ['stone', 'crystalP', 'stone', 'crystal', 'rock', 'crystalP', 'deadTree'];
+    const R = BOSS_ROOMS.find(b => b.id === 'lord'), arena = (x, y) => f.n === 6 && x >= R.x0 && x < R.x1; // 꼭대기 싸움터는 비움
+    for (let n = 0; n < 260; n++) { const name = pick(KIT), o = OBJECTS[name], x = f.x0 + 2 + Math.floor(fr() * 35), y = f.y0 + 2 + Math.floor(fr() * 38); if (!arena(x, y) && clear(x, y, o.w, o.h)) { put(name, x, y); props.push({ x, y, w: o.w, h: o.h }); } }
+  }
+}
+
 export function buildWorld() {
   const r = rng(20261011);
   const ground = [], deco = [], over = [], solid = [];
@@ -606,6 +644,7 @@ export function buildWorld() {
   buildIce({ ground, deco, over, solid }); // 34차
   buildCanyon({ ground, deco, over, solid }); // 36차
   buildLair({ ground, deco, over, solid }); // 38차
+  buildTower({ ground, deco, over, solid }); // 40차
 
   // NPC 자리는 막힘(그림은 장면이 그림)
   for (const n of NPCS) solid[n.y][n.x] = true;
@@ -624,7 +663,8 @@ export function buildWorld() {
       { x: (TUNNEL2.x0 - 1) * TILE, y: (TUNNEL2.y0 - 1) * TILE, text: '서리 봉우리 →' },
       { x: (BOSS_ROOMS[2].x0 - 4) * TILE + 8, y: 17 * TILE + 8, text: '서리 용의 둥지' },
       { x: 341 * TILE, y: 17 * TILE + 8, text: '용암 고룡의 싸움터 →' }, // 38차
-      ...STAIRS.map(v => ({ x: v.x * TILE + 8, y: v.y * TILE - 20, text: regionName(regionAtTile(v.to.x, v.to.y).id) + (v.kind === 'down' ? ' ↓' : ' ↑') })),
+      { x: 472 * TILE, y: 20 * TILE + 2, text: '망각의 왕좌 →' }, // 40차
+      ...STAIRS.map(v => ({ x: v.x * TILE + (v.id.startsWith('tw') ? 24 : 8), y: v.y * TILE - 20, text: regionName(regionAtTile(v.to.x, v.to.y).id).replace('망각의 탑 ', v.id.startsWith('tw') ? '' : '망각의 탑 ') + (v.kind === 'down' ? ' ↓' : ' ↑') })),
     ],
   };
 }

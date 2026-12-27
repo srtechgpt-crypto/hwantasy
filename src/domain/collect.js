@@ -1,13 +1,14 @@
 // 12차: 아이템 도감·칭호·사냥 목표판·처치 수. 화면과 무관한 순수 계산(새 save를 돌려줌, 원본 안 바꿈).
 // 저장 v8: save.codex = {세트 id: [넣은 아이템 id…]}, save.kills = {몬스터 id: 처치 수}, save.title = 칭호 id | null,
 // save.quest = { id: 목표 몬스터, n: 지금까지 잡은 수(0..목표 수−1), done: [처음 끝낸 몬스터…] }
+import { towerLock } from './tower.js';
 import { clone, integer, isRecord, itemDef, EQUIP_SLOTS } from './common.js';
 import { addExp, needExp } from './progression.js';
 
 const plain = v => isRecord(v) && Object.getPrototypeOf(v) === Object.prototype;
 export const codexSet = (id, bal) => (bal.codex ?? []).find(set => set.id === id) ?? null;
 export const titleDef = (id, bal) => (bal.titles ?? []).find(t => t.id === id) ?? null;
-export const normalMonsters = bal => bal.monsters.filter(m => !m.isBoss).sort((a, b) => a.level - b.level);
+export const normalMonsters = bal => bal.monsters.filter(m => !m.isBoss && !m.guard).sort((a, b) => a.level - b.level);
 const monDef = (id, bal) => bal.monsters.find(m => m.id === id) ?? null;
 export const questCount = (monId, bal) => bal.quest.count[monDef(monId, bal)?.mapId] ?? 0;
 // 22차: 목표판을 누르면 갈 사냥터(목표 몬스터가 사는 지역 id, 없으면 null)
@@ -108,8 +109,9 @@ export function bonusGold(gold, save, bal) {
 // ---------- 사냥 목표판 ----------
 // 다음 목표: 레벨 순서로 처음 끝내지 않았고 레벨 ≤ 내 레벨 + aheadLevels인 첫 몬스터, 없으면 그 범위에서 가장 높은 몬스터(반복).
 // 풀젤리(L1)가 늘 범위 안이라 목표가 없는 일은 없다
-export function pickQuest(level, done, bal) {
-  const ok = normalMonsters(bal).filter(m => m.level <= level + bal.quest.aheadLevels);
+// 40차: kills를 넘기면 아직 잠긴 탑 층의 몬스터는 목표로 고르지 않는다
+export function pickQuest(level, done, bal, kills = {}) {
+  const ok = normalMonsters(bal).filter(m => m.level <= level + bal.quest.aheadLevels && !towerLock({ kills }, m.mapId, bal));
   return (ok.find(m => !done.includes(m.id)) ?? ok[ok.length - 1]).id;
 }
 export const firstQuest = (level, bal) => ({ id: pickQuest(level, [], bal), n: 0, done: [] });
@@ -148,7 +150,7 @@ export function applyKill(save, monId, exp, bal) {
       const gold = Number.isSafeInteger(p.gold + rw.gold) ? rw.gold : 0;
       p.gold += gold;
       if (first) q.done.push(monId);
-      q.id = pickQuest(p.level, q.done, bal); q.n = 0; // 완료한 처치는 다음 목표에 세지 않는다
+      q.id = pickQuest(p.level, q.done, bal, next.kills); q.n = 0; // 완료한 처치는 다음 목표에 세지 않는다
       quest = { mon: monId, first, exp: rw.exp, gold, next: q.id };
     }
   }

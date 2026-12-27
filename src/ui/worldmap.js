@@ -3,7 +3,7 @@
 import bal from '../../data/balance.js';
 import { REGIONS, ZONES, NPCS, BOSS_ROOMS, TELEPORTS, TILE, STAIRS, CHESTS, regionAtTile, regionName } from '../../data/maps.js';
 
-const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72', icecave: '#5f86ad', canyon: '#7d4a3c', lair: '#6e3a30' }; // 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
+const GROUND = { town: '#b89a6a', field: '#4f8a3e', forest: '#2e5e36', mine: '#6a5d55', ruin: '#5e5068', frost: '#cfe3f0', shaft: '#7a5f45', crypt: '#4a6670', lake: '#6f9a45', glen: '#3f6f72', icecave: '#5f86ad', canyon: '#7d4a3c', lair: '#6e3a30', tower1: '#6e6c74', tower2: '#35648c', tower3: '#6a4a94', tower4: '#8c3a38', tower5: '#a47a34', tower6: '#4a3a68' }; // 40차 · 21차 서리 봉우리, 32차 지하, 33차 호숫가·골짜기
 const WATER = 6 * 28 + 23, WATER_COLOR = '#2f6c9c', LAVA_COLOR = '#ff7a24'; // 물은 막힌 칸이지만 파랗게
 const WALL = 'rgba(12,14,22,0.85)';
 const FONT = "bold %dpx system-ui, 'Malgun Gothic', sans-serif";
@@ -20,7 +20,7 @@ export function regionAtRatio(fx, fy, wmap) {
   return REGIONS.find((r) => tx >= r.x0 && tx < r.x1 && ty >= r.y0 && ty < r.y1)?.id ?? null;
 }
 // 옆 지역: 순서가 아니라 자리로 찾는다(32차)
-export const besideOf = (r, side) => REGIONS.find((o) => o.y0 === r.y0 && (side === 'L' ? o.x1 === r.x0 : o.x0 === r.x1)) ?? null;
+export const besideOf = (r, side) => REGIONS.find((o) => !r.id.startsWith('tower') && !o.id.startsWith('tower') && /* 40차: 탑은 계단으로만 이어짐 */ o.y0 === r.y0 && (side === 'L' ? o.x1 === r.x0 : o.x0 === r.x1)) ?? null;
 
 function baseFor(wmap, x0, x1, y0, y1, px) {
   const key = `${x0}:${x1}:${y0}:${y1}:${px}`;
@@ -91,14 +91,18 @@ export function drawWorldMap(canvas, { view, wmap, knight, bossState }) {
     if (next) label(g, side === 'L' ? `◀ ${next.name}` : `${next.name} ▶`, side === 'L' ? 8 : canvas.width - 8, Y(ys[0]) - 10, 14, '#f2c94c', side === 'L' ? 'left' : 'right');
   }
   // 사냥 구역: 점선 테두리 + 몬스터 이름·레벨
-  for (const z of ZONES.filter((z) => z.mapId === r.id)) {
+  const used = []; // 40차: 탑은 구역이 겹쳐 이름이 포개짐 → 겹치면 한 줄씩 아래로
+  const free = (x, y) => { while (used.some(([a, b]) => Math.abs(a - x) < 170 && Math.abs(b - y) < 22)) y += 22; used.push([x, y]); return y; };
+  const tw = r.id.startsWith('tower'), said = new Set();
+  if (tw) for (const v of STAIRS) if (regionAtTile(v.x, v.y).id === r.id) used.push([X(v.x), Y(v.y) - 14], [X(v.x), Y(v.y) + px / 2]);
+  for (const z of ZONES.filter((z) => z.mapId === r.id).sort((a, b) => (tw ? (b.count === 1) - (a.count === 1) : 0))) { // 탑은 수호자 이름부터 제자리에
     g.setLineDash([6, 5]); g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 2;
     g.strokeRect(X(z.x0), Y(z.y0), (z.x1 - z.x0) * px, (z.y1 - z.y0) * px);
     g.setLineDash([]);
     const cx = X((z.x0 + z.x1) / 2);
     // 지도가 위아래로 길어 스크롤하므로 구역 위쪽과 가운데 두 곳에 적는다
-    for (const top of [Y(z.y0) + 26, Y((z.y0 + z.y1) / 2) - 10]) {
-      [...new Set(z.monsters)].forEach((id, i) => label(g, `${monName(id)} Lv${monLevel(id)}`, cx, top + i * 22, 16, '#ff9a9a'));
+    for (const top of z.count === 1 ? [Y(z.y0) + 30] : tw ? [Y(z.y0) + 26] : [Y(z.y0) + 26, Y((z.y0 + z.y1) / 2) - 10]) {
+      [...new Set(z.monsters)].filter((id) => !tw || (!said.has(id) && said.add(id))).forEach((id, i) => label(g, `${monName(id)} Lv${monLevel(id)}`, cx, tw ? free(cx, top) : top + i * 22, 16, z.count === 1 ? '#ffd070' : '#ff9a9a'));
     }
   }
   // 보스 방
@@ -121,7 +125,8 @@ export function drawWorldMap(canvas, { view, wmap, knight, bossState }) {
   for (const v of STAIRS.filter((v) => regionAtTile(v.x, v.y).id === r.id)) {
     g.fillStyle = '#000'; g.fillRect(X(v.x) - 4, Y(v.y) - 4, px + 8, px + 8); g.fillStyle = '#f2c94c'; g.fillRect(X(v.x) - 1, Y(v.y) - 1, px + 2, px + 2);
     const near = X(v.x) < 190 && Y(v.y) < 60; // 34차: 왼쪽 위 지역 이름과 겹치면 계단 오른쪽에
-    label(g, `계단 → ${regionName(regionAtTile(v.to.x, v.to.y).id)}`, near ? X(v.x) + px + 6 : X(v.x) + px / 2, near ? Y(v.y) + px / 2 : Y(v.y) - 14, 14, '#f2c94c', near ? 'left' : 'center');
+    const end = tw && X(v.x) > canvas.width - 110, head = tw && X(v.x) < 90; // 40차: 오른쪽 끝에서 잘리지 않게
+    label(g, `계단 → ${regionName(regionAtTile(v.to.x, v.to.y).id)}`, end ? canvas.width - 6 : head ? 6 : near ? X(v.x) + px + 6 : X(v.x) + px / 2, near ? Y(v.y) + px / 2 : Y(v.y) - 14, 14, '#f2c94c', end ? 'right' : head || near ? 'left' : 'center');
   }
   for (const v of CHESTS.filter((v) => v.map === r.id)) label(g, '보물', X(v.x) + px / 2, Y(v.y) + px / 2, 13, '#ffd070');
   // 마을 사람

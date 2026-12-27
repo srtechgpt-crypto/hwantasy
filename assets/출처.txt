@@ -32,3 +32,6 @@ sk_dash·sk_quake·sk_block·sk_heal·sk_counter·sk_ult·sk_p_crit·sk_p_body·
 
 38차 look/mon_wyrm.png — 새로 생성한 그림이 아니라 21차 서리 용(mon_drake, PixelLab 생성)을 용암빛으로 다시 칠하고 1.5배로 키운 뒤 불꽃을 그려 넣음(도구/그림38.py)
 38차 icons/lava*_h.png·lava*_l.png·wyrmRing.png — 36차 용암강 아이콘·ring6에 영웅·전설·이름난 테두리(도구/아이콘38.py)
+
+39차 icons/rg_*.png·mat_*.png와 이름난 장비 10종 — 새로 생성한 그림이 아니라 기존 아이콘을 지역 색으로 다시 칠한 것 + 직접 찍은 16×16 도트(도구/지역아이콘.py)
+40차 look/mon_tw*.png·mon_lord.png·tw*_*.png, icons/tw_*.png — 새로 생성한 그림이 아니라 이미 쓰던 몬스터·보스·땅·벽·장비 그림을 층 색으로 다시 칠하고 크기를 바꾼 것(도구/그림40.py·아이콘40.py)

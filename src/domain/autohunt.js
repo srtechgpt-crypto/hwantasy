@@ -29,7 +29,7 @@ export function decideAuto(ctx, bal) {
   if (p.hp <= p.maxHp * rule.potionHp && ctx.potionReady) return { action: 'potion' };
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const skipNear = new Set(ctx.skipIds ?? []);
-  const candidates = ctx.monsters.filter(mon => mon.alive && !mon.isBoss && distance(mon, ctx.center) <= rule.radiusTiles * ctx.tile &&
+  const candidates = ctx.monsters.filter(mon => mon.alive && !mon.isBoss && !mon.skipAuto && distance(mon, ctx.center) <= rule.radiusTiles * ctx.tile &&
     (ctx.huntArea === undefined || mon.area === ctx.huntArea) && !skipNear.has(mon.id) &&
     !(ctx.stuckSec >= rule.stuckSec && mon.id === ctx.targetId));
   candidates.sort((a, b) => distance(a, p) - distance(b, p));
@@ -43,7 +43,7 @@ export function decideAuto(ctx, bal) {
   // 찾아가서 붙으면 아래 공격 판단을 그대로 쓴다(멀리 있던 대상도 바로 공격)
   let far = false;
   if (!target && !item && ctx.huntArea !== undefined) {
-    const list = ctx.monsters.filter(mon => mon.alive && !mon.isBoss && mon.area === ctx.huntArea && !skipNear.has(mon.id) &&
+    const list = ctx.monsters.filter(mon => mon.alive && !mon.isBoss && !mon.skipAuto && mon.area === ctx.huntArea && !skipNear.has(mon.id) &&
       !(ctx.stuckSec >= rule.stuckSec && mon.id === ctx.targetId));
     list.sort((a, b) => distance(a, p) - distance(b, p));
     target = list.find(mon => mon.id === ctx.targetId) ?? list[0];
