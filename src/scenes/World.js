@@ -521,6 +521,7 @@ export class WorldScene extends Phaser.Scene {
     // 12차: 이번 사냥 기록(저장 안 함, 게임에 들어갈 때 한 번 0 — ⑤ #23), 이번 실행에서 새로 얻은 칭호('!')
     this.rec = { kills: 0, exp: 0, gold: 0, items: 0 };
     this.newTitles = new Set();
+    this.codexSeen = new Set(); // 43차: 도감 탭에서 이미 본 칸(이번 실행 동안)
     this.titleLook();
     this.region = mapIdAt(this.knight.x, this.knight.y);
     this.restockDue = this.region === 'town'; // 13차: 마을에서 이어하면 한 번
@@ -2514,6 +2515,13 @@ export class WorldScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: y - 12, alpha: 0, duration: ms, ease: 'Cubic.easeOut', onComplete: () => { t.destroy(); const i = this.floats.indexOf(t); if (i >= 0) this.floats.splice(i, 1); } });
   }
 
+  // 43차: 아직 도감 탭에서 보지 않은, 새로 넣을 수 있는 칸이 있나
+  codexFresh() {
+    const now = col.codexReadyKeys(G.save, bal);
+    for (const k of this.codexSeen ?? []) if (!now.includes(k)) this.codexSeen.delete(k); // 팔거나 맡겨서 없어진 칸은 잊음 → 다시 얻으면 다시 뜸
+    return now.some((k) => !this.codexSeen?.has(k));
+  }
+
   refreshHud(force) {
     const now = performance.now();
     if (!force && now - (this.hudAt || 0) < 100) return;
@@ -2521,10 +2529,11 @@ export class WorldScene extends Phaser.Scene {
     const s = G.save, st = this.stats(), lv = s.player.level;
     const maxLevel = lv >= bal.progression.maxLevel;
     const need = maxLevel ? 1 : prog.needExp(lv, bal);
+    const codexNew = this.codexFresh(); // ⑦b: 다른 느낌표가 있어도 늘 불러 '본 칸' 기억을 고침
     hud.update({
       level: lv, hp: s.player.hp, maxHp: st.maxHp, expPct: maxLevel ? 100 : (100 * s.player.exp) / need, maxLevel,
       gold: s.player.gold, potions: inv.potionCount(s, bal), scrolls: countOf(s, 'returnScroll'),
-      notice: inv.unspentPoints(s, bal) > 0 || inv.readyRewards(s, bal).length > 0 || (this.newTitles?.size ?? 0) > 0 || col.codexReady(s, bal),
+      notice: inv.unspentPoints(s, bal) > 0 || inv.readyRewards(s, bal).length > 0 || (this.newTitles?.size ?? 0) > 0 || codexNew,
       place: `${inBossRoom(this.knight.x, this.knight.y)?.name ?? regionName(mapIdAt(this.knight.x, this.knight.y))}${this.isNight ? ' ☾' : ''}${this.cycle ? ' ↻' : ''}`,
     });
     hud.setBag(s.bag.length, bal.inventory.bagSlots);

@@ -3,6 +3,7 @@
 import { towerLock } from '../domain/tower.js'; // 40차
 import { WEAPON_TYPES, ARMOR_LINES } from '../../data/balance.js';
 import { bal } from '../cbal.js'; // 26차: 지금 캐릭터 직업으로 본 밸런스(스킬 이름·숫자·카드 이름)
+import { setGuide } from '../domain/setguide.js';
 import { canWield, clsOf, className, statName } from '../domain/classes.js';
 import * as chars from '../domain/chars.js';
 import * as inv from '../domain/inventory.js';
@@ -74,8 +75,20 @@ const cmpLine = (s, id, enchant = 0) => {
   return c.dir === 'same' ? `<p class="cmpline">지금 장비와 ${what} 같음</p>`
     : `<p class="cmpline ${c.dir}">${c.dir === 'up' ? '▲' : '▼'} 지금 장비보다 ${what} ${c.dir === 'up' ? '+' : '−'}${n}</p>`;
 };
+// 43차: ▲▼는 능력치에 영향을 주는 것이 그대로면 다시 계산하지 않음(가방 200칸). 아래 목록은 능력치와 무관해서 빼는 것, 나머지가 하나라도 바뀌면 새로 계산
+const MARK_SKIP = new Set(['bag', 'warehouse', 'wgold', 'nextUid', 'roster', 'hotbar', 'quest', 'kills', 'recover', 'bosses', 'gifts', 'rates', 'loadouts', 'seq', 'savedAt']);
+const markMemo = { sig: null, map: new Map() };
+export function markSig(s) {
+  const worn = Object.values(s.equip).map((u) => { const i = u === null ? null : s.bag.find((x) => x.uid === u); return i ? `${i.id}+${i.enchant}` : '-'; });
+  const rest = Object.entries(s).filter(([k]) => !MARK_SKIP.has(k) && k !== 'equip').map(([k, v]) => [k, k === 'player' ? { ...v, gold: 0, hp: 0, exp: 0 }
+    : k === 'buffs' ? Object.keys(v ?? {}) : k === 'morph' && v?.cur ? { ...v, cur: { ...v.cur, ms: 0 } } : v]);
+  return JSON.stringify([worn, rest]);
+}
+function freshMarks(s) { const g = markSig(s); if (g !== markMemo.sig) { markMemo.sig = g; markMemo.map.clear(); } }
 const cmpMark = (s, id, enchant = 0) => {
-  const c = compareGear(s, id, enchant, bal);
+  const key = `${id}+${enchant}`;
+  if (!markMemo.map.has(key)) markMemo.map.set(key, compareGear(s, id, enchant, bal));
+  const c = markMemo.map.get(key);
   return c === 'up' ? '<span class="cmp up" title="지금 장비보다 좋음">▲</span>' : c === 'down' ? '<span class="cmp down" title="지금 장비보다 낮음">▼</span>' : '';
 };
 
@@ -206,6 +219,7 @@ export function initWindows() {
   function render() {
     if (!cur) return;
     const s = G.save;
+    freshMarks(s);
     const [title, ic] = cur.scroll ? ['사냥터 이동 주문서', 'huntScroll'] : TITLES[cur.kind];
     $('winTitle').textContent = title;
     $('winIcon').src = `assets/icons/${ic}.png`;
@@ -217,7 +231,12 @@ export function initWindows() {
     const body = cur.kind === 'map' ? viewMap : { items: viewItems, enchant: viewEnchant, buy: viewBuy, sell: viewSell, bank: viewBank, tele: viewTele, rates: viewRates, restock: viewRestock, coin: viewCoin, craft: viewCraft, gear: viewGear, stats: viewStats, skill: viewSkill, reward: viewReward, morph: viewMorph, codex: viewCodex, title: viewTitle, recover: viewRecover, doll: viewDoll }[cur.tab];
     // 탭 이름 옆 ! (남은 보너스 점수·받을 보상)
     if (cur.kind === 'me') {
-      for (const [id, on] of [['stats', inv.unspentPoints(s, bal) > 0], ['reward', inv.readyRewards(s, bal).length > 0], ['codex', col.codexReady(s, bal)], ['title', (G.scene?.newTitles?.size ?? 0) > 0]]) {
+      // 43차: 칭호 탭을 보는 순간 '새 칭호' 느낌표를 지움(보는 동안 강조는 cur.freshT로 유지)
+      const nt = G.scene?.newTitles;
+      if (cur.tab !== 'title') cur.freshT = null;
+      else if (nt?.size) { cur.freshT = new Set([...(cur.freshT ?? []), ...nt]); nt.clear(); G.scene.refreshHud?.(true); }
+      if (cur.tab === 'codex' && G.scene?.codexFresh?.()) { for (const k of col.codexReadyKeys(s, bal)) G.scene.codexSeen.add(k); G.scene.refreshHud?.(true); }
+      for (const [id, on] of [['stats', inv.unspentPoints(s, bal) > 0], ['reward', inv.readyRewards(s, bal).length > 0], ['codex', !!G.scene?.codexFresh?.()], ['title', (G.scene?.newTitles?.size ?? 0) > 0]]) {
         $('winTabs').querySelector(`[data-tab="${id}"]`)?.classList.toggle('notice', on);
       }
     }
@@ -430,7 +449,8 @@ export function initWindows() {
       const w = bal.blessed.weights;
       return [['효과', `강화를 한 번에 <b>+1·+2·+3</b> 중 하나 올립니다(${w[0]}% · ${w[1]}% · ${w[2]}%)`],
         ['대상', d.id === 'weaponScrollB' ? '무기' : '갑옷과 투구·망토 등 부위 장비'],
-        ['위험', '도착한 단계가 안전 단계 안이면 반드시 성공. 안전 단계를 넘으면 그 단계의 성공 확률로 판정하고 <b class="bad-t">실패하면 장비가 사라집니다</b>'],
+        ['안전', '지금 단계가 안전 단계보다 낮으면 <b class="ok-t">무엇이 나와도 성공</b>합니다(안전 단계를 넘어도 사라지지 않음)'],
+        ['위험', '이미 안전 단계이거나 그 위면 도착한 단계의 성공 확률로 판정하고 <b class="bad-t">실패하면 장비가 사라집니다</b>'],
         ['쓰는 법', '가방 → [강화] 탭 → [고급]을 고르면 나올 수 있는 결과와 확률 표가 보입니다']];
     }
     if (d.id === 'downScroll') return [['효과', '장비 강화를 <b>1단계 낮춥니다</b>(장비는 사라지지 않음)'], ['쓰는 때', '고급 강화가 낮게 나왔을 때 내리고 다시 노리기'], ['쓰는 법', '가방 → [강화] 탭 → [하락]']];
@@ -507,12 +527,13 @@ export function initWindows() {
   }
 
   // 13차 가방 종류 칩: 전체·장비·물약(회복·버프)·주문서(그 밖). 이번 실행 동안만 기억
-  const BAG_KINDS = [['all', '전체', () => true], ['gear', '장비', (d) => isGearDef(d)], ['potion', '물약', (d) => !!(d.heal || d.buff)], ['scroll', '주문서', (d) => !isGearDef(d) && !d.heal && !d.buff && !d.card && !d.mat], ['mat', '재료', (d) => !!d.mat], ['card', '카드', (d) => !!d.card]];
+  const BAG_KINDS = [['all', '전체', () => true], ['gear', '장비', (d) => isGearDef(d) && canWield(d, clsOf(G.save), bal)], ['other', '다른 직업', (d) => isGearDef(d) && !canWield(d, clsOf(G.save), bal)], ['potion', '물약', (d) => !!(d.heal || d.buff)], ['scroll', '주문서', (d) => !isGearDef(d) && !d.heal && !d.buff && !d.card && !d.mat], ['mat', '재료', (d) => !!d.mat], ['card', '카드', (d) => !!d.card]];
   let bagKind = 'all';
   function bagFilter(s) {
+    if (bagKind === 'other' && !s.bag.some((i) => BAG_KINDS.find((x) => x[0] === 'other')[2](itemDef(i.id, bal)))) bagKind = 'gear'; // 43차: 다 팔거나 맡기면 장비로
     const k = BAG_KINDS.find((x) => x[0] === bagKind) ?? BAG_KINDS[0];
     const list = k[0] === 'all' ? s.bag : s.bag.filter((i) => k[2](itemDef(i.id, bal)));
-    const chips = BAG_KINDS.map(([id, name, f]) => `<button type="button" class="chip ${bagKind === id ? 'on' : ''}" data-act="bagkind" data-k="${id}">${name} ${id === 'all' ? s.bag.length : s.bag.filter((i) => f(itemDef(i.id, bal))).length}</button>`).join('');
+    const chips = BAG_KINDS.filter(([id, , f]) => id !== 'other' || s.bag.some((i) => f(itemDef(i.id, bal)))).map(([id, name, f]) => `<button type="button" class="chip ${bagKind === id ? 'on' : ''}" data-act="bagkind" data-k="${id}">${name} ${id === 'all' ? s.bag.length : s.bag.filter((i) => f(itemDef(i.id, bal))).length}</button>`).join('');
     return { list, cap: k[0] === 'all' ? bal.inventory.bagSlots : null, bar: `<div class="chips bagchips">${chips}<button type="button" class="chip sortbtn" data-act="sortbag" data-where="bag" ${cur.busy ? 'disabled' : ''}>정리</button></div>` };
   }
   const lockBtn = (it) => (isGear(it.id) ? `<button type="button" class="act lockbtn" data-act="lock" data-uid="${it.uid}" data-on="${it.lock ? '0' : '1'}">${it.lock ? '🔓 잠금 풀기' : '🔒 잠그기'}</button>` : '');
@@ -601,7 +622,8 @@ export function initWindows() {
     else if (confirming) btn = `<div class="warnbox"><p>사라질 확률 <b class="bad-t">${pct(plan.destroy)}</b> — 실패하면 <b>${esc(josa(itemName(it), '이/가'))}</b> 사라집니다.</p>
       <div class="btns"><button type="button" class="act danger" data-act="blessGo" ${cur.busy ? 'disabled' : ''}>그래도 강화</button><button type="button" class="act" data-act="blessNo">그만두기</button></div></div>`;
     else btn = `<div class="btns"><button type="button" class="act ${plan.anyRisk ? 'danger' : 'primary'}" data-act="blessAsk" ${cur.busy ? 'disabled' : ''}>고급 강화하기</button></div>`;
-    return `<div class="ench">${head}${fxBox}${table}${btn}</div>`;
+    const safeNote = plan.anyRisk ? '' : info.current < info.safeMax ? `<p class="hint ok-t">안전 단계(+${info.safeMax})보다 낮아서 무엇이 나와도 사라지지 않습니다.</p>` : '';
+    return `<div class="ench">${head}${fxBox}${table}${safeNote}${btn}</div>`;
   }
   function downBox(s, it, fxBox) {
     const name = itemDef(it.id, bal).name, have = inv.countItem(s, 'downScroll');
@@ -800,9 +822,13 @@ export function initWindows() {
       chips = `<div class="chips">${EQUIP_SLOTS.map((sl) => `<button type="button" class="chip ${cur.slot === sl ? 'on' : ''}" data-act="slotf" data-slot="${sl}">${SLOT_NAMES[sl]}</button>`).join('')}</div>`;
       // 10차: 무기는 계열(검·대검·도끼·창·단검)로 한 번 더 나눈다
       if (cur.slot === 'weapon') {
-        cur.wtype = cur.wtype ?? 'sword';
+        const types = WEAPON_TYPES.filter((t) => canWield({ kind: 'weapon', type: t.type }, clsOf(s), bal)); // 43차: 내 직업이 낄 수 있는 계열만
+        if (!types.some((t) => t.type === cur.wtype)) {
+          const w = itemDef(s.bag.find((i) => i.uid === s.equip.weapon)?.id, bal)?.type;
+          cur.wtype = (types.find((t) => t.type === w) ?? types[0]).type;
+        }
         goods = goods.filter((id) => (itemDef(id, bal).type ?? 'sword') === cur.wtype);
-        chips += `<div class="chips sub">${WEAPON_TYPES.map((t) => `<button type="button" class="chip ${cur.wtype === t.type ? 'on' : ''}" data-act="wtype" data-type="${t.type}" title="${esc(t.desc)}">${t.noun}</button>`).join('')}<span class="typechip">${esc(TYPE_OF[cur.wtype].desc)}</span></div>`;
+        chips += `<div class="chips sub">${types.map((t) => `<button type="button" class="chip ${cur.wtype === t.type ? 'on' : ''}" data-act="wtype" data-type="${t.type}" title="${esc(t.desc)}">${t.noun}</button>`).join('')}<span class="typechip">${esc(TYPE_OF[cur.wtype].desc)}</span></div>`;
       }
     }
     if (!cur.buyId || !goods.includes(cur.buyId)) cur.buyId = goods[0];
@@ -834,15 +860,15 @@ export function initWindows() {
     };
     const cells = DOLL.slice(0, 9).map(cell).join('') + `<div class="accrow">${DOLL.slice(9).map(cell).join('')}</div>`;
     const worn = s.bag.find((i) => i.uid === s.equip[cur.slot]);
-    const spares = s.bag.filter((i) => !equipped(s, i.uid) && slotOf(itemDef(i.id, bal)) === cur.slot);
+    const spares = s.bag.filter((i) => !equipped(s, i.uid) && slotOf(itemDef(i.id, bal)) === cur.slot && canWield(itemDef(i.id, bal), clsOf(s), bal)); // 43차: 낄 수 있는 것만
     const list = spares.length ? spares.map((i) => `<div class="row-item ${rareCls(i.id)}">${icon(i.id)}<span>${nameHtml(i)}${cmpMark(s, i.id, i.enchant ?? 0)}<br><small>${itemInfo(i)}</small></span>
       <button type="button" class="act primary" data-act="equipuid" data-uid="${i.uid}">장착</button></div>`).join('')
       : `<p class="hint">가방에 다른 ${josa(SLOT_NAMES[cur.slot], '이/가')} 없습니다. 대장장이에서 살 수 있습니다.</p>`;
-    const side = `<div class="detail"><h3>${SLOT_NAMES[cur.slot]}</h3>
+    const side = cur.setView ? setGuideBox(s) : `<div class="detail"><h3>${SLOT_NAMES[cur.slot]}</h3>
       ${worn ? `<div class="wornrow">${icon(worn.id, 'big')}<div><b>${nameHtml(worn)}</b><p>${itemInfo(worn)}</p>
         <button type="button" class="act" data-act="unequipslot" data-slot="${cur.slot}">벗기</button></div></div>` : '<p class="hint">비어 있습니다.</p>'}
       <h4>가방 속 ${SLOT_NAMES[cur.slot]}</h4><div class="list">${list}</div></div>`;
-    return `${statsLine(s)}${loadoutBar(s)}<div class="split"><div class="doll">${cells}${setBox(s)}</div><div class="side">${side}</div></div>`;
+    return `${statsLine(s)}${loadoutBar(s)}<div class="split"><div class="doll">${cells}${setBox(s)}</div><div class="side"><button type="button" class="act ${cur.setView ? '' : 'primary'} setbtn" data-act="setview">${cur.setView ? '◀ 장비 목록으로' : '세트 구성·효과 보기'}</button>${side}</div></div>`;
   }
   // 20차 장비 세트 3칸: [세트 이름 → 바꿔 끼기] [지금 장비 저장] [지우기]
   function loadoutBar(s) {
@@ -870,6 +896,16 @@ export function initWindows() {
     // 39차 지역 세트(무기 포함 5개)
     const rg = activeRegionSets(defs, bal).map((x) => `<p>${x.stage ? `<b class="region-t">${esc(x.name)} 지역 세트</b> — ${FX_TEXT(x.fx)}` : `<span class="off">${esc(x.name)} 지역 세트</span>`} <small>(${x.count}/${bal.regionSets.find((r) => r.region === x.region)?.stages.at(-1)[0] ?? 5}개${x.next ? ` · ${x.next}개면 다음 단계` : ''})</small></p>`).join('');
     return `<div class="setbox">${lines}${rg}</div>`;
+  }
+  // 43차 세트 안내: 세트마다 부위(✔ 낌 · 가방 · 없음)와 단계 효과(켜진 단계 강조)
+  function setGuideBox(s) {
+    const st = { worn: '✔ 낌', bag: '가방에 있음', none: '없음' };
+    const cards = setGuide(s, bal).map((g) => `<section class="sgcard ${g.count ? 'has' : ''}">
+      <h4>${esc(g.name)} ${g.kind === 'region' ? (g.key === 'tower' ? '탑 세트' : '지역 세트') : '세트'} <em>${g.count}/${g.size}개 낌</em></h4>
+      <ul class="sgstages">${g.stages.map((x) => `<li class="${x.on ? 'on' : ''}"><b>${x.need}개</b> ${FX_TEXT(x.fx)}${x.on ? ' <i>적용 중</i>' : ''}</li>`).join('')}</ul>
+      <div class="sgpieces">${g.pieces.map((p) => `<div class="sgp ${p.state}">${icon(p.id)}<span>${esc(itemDef(p.id, bal).name)}<small>${SLOT_NAMES[p.slot]} · ${st[p.state]}</small></span></div>`).join('')}</div>
+      <p class="sub-t">${g.kind === 'region' ? `${esc(REGION_NAME[g.key])}에서만 나옵니다. 고대 장비도 함께 셉니다.` : '같은 등급이면 빛나는(희귀)·영웅·전설 부위도 함께 셉니다.'}</p></section>`).join('');
+    return `<div class="setguide"><p class="hint">같은 세트를 여러 개 끼면 단계 효과가 <b>차례로 쌓입니다</b>. 많이 낀 세트가 위에 나옵니다.</p>${cards}</div>`;
   }
 
   // 능력치: 힘·민첩·체력 + 보너스 점수 나누기(확정 전 미리 보기) + 마을에서 다시 나누기
@@ -994,7 +1030,7 @@ export function initWindows() {
     const head = `<div class="cxsum"><b>쓰는 칭호</b><span>${curT ? `《${esc(curT.name)}》 · ${col.fxText(curT.fx)}` : '없음'}</span>
       ${curT ? `<button type="button" class="act" data-act="titleoff" ${cur.busy ? 'disabled' : ''}>빼기</button>` : ''}</div>
       <p class="sub-t">칭호는 하나만 쓸 수 있고, 기사 머리 위에 보입니다. 몬스터를 잡은 수는 이번 업데이트 뒤부터 셉니다.</p>`;
-    const fresh = G.scene?.newTitles ?? new Set();
+    const fresh = cur.freshT ?? new Set();
     const chip = (t) => {
       const got = col.titleEarned(t, s, bal), using = s.title === t.id, pr = col.titleProgress(t, s, bal);
       const act = using ? '<em class="ok-t">쓰는 중</em>' : got ? `<button type="button" class="act primary" data-act="titleuse" data-id="${t.id}" ${cur.busy ? 'disabled' : ''}>쓰기</button>`
@@ -1325,7 +1361,6 @@ export function initWindows() {
   $('winTabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-act="tab"]');
     if (!b || !cur || cur.busy) return;
-    if (cur.tab === 'title') G.scene?.newTitles?.clear(); // 12차: 칭호 탭을 보고 나가면 '새' 표시를 지움
     cur.tab = b.dataset.tab; cur.cx = null; cur.pick = null; cur.hbSel = null; cur.sel = null; cur.qty = 1; cur.qtyFresh = true; cur.confirm = null; cur.fx = null; cur.draft = null; cur.confirmReset = false; msg('');
     render();
   });
@@ -1376,7 +1411,8 @@ export function initWindows() {
       case 'unequip': deal(inv.unequip(s, slotOf(itemDef(selected(s).id, bal)), bal), 'unequip', { okText: '벗었습니다' }); return;
       // 8차
       case 'slotf': cur.slot = d.slot; cur.buyId = null; cur.qty = 1; cur.qtyFresh = true; msg(''); break;
-      case 'slot': cur.slot = d.slot; msg(''); break;
+      case 'slot': cur.slot = d.slot; cur.setView = false; msg(''); break;
+      case 'setview': cur.setView = !cur.setView; msg(''); break;
       case 'equipuid': deal(inv.equip(s, Number(d.uid), bal), 'equip', { okText: '장착했습니다' }); return;
       // 20차 장비 세트
       case 'losave': { const i = Number(d.i); cur.loEdit = { i, value: s.loadouts?.[i]?.name ?? ['사냥', '보스', '세트3'][i] }; msg(''); break; }

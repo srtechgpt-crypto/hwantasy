@@ -147,7 +147,7 @@ export function enchantMany(save, uids, target, rng, bal) {
 }
 
 // 11차 고급 강화(⑤ #7·#8): 주문서 1장, k단계(1·2·3, bal.blessed.weights) 난수 1개, 도착 = min(최대, 현재+k).
-// 도착 ≤ 안전이면 성공. 도착 > 안전이면 그 단계의 일반 확률(riskyChances[도착−안전−1] × 강화 배율, 상한 1)로 난수 1개 더 — 실패면 사라짐.
+// 43차(대표님): 쓰기 전 단계가 안전보다 낮으면 도착이 어디든 성공. 안전 단계부터는 도착한 그 단계의 일반 확률(riskyChances[도착−안전−1] × 강화 배율, 상한 1)로 난수 1개 더 — 실패면 사라짐.
 // 규칙은 enchantRule(부위는 안전 +2·최대 +6). 이미 최대면 소비·난수 전에 거절
 export const blessedScrollOf = (def, bal) => (def?.kind === 'weapon' ? bal.blessed.weaponScroll : bal.blessed.armorScroll);
 export function blessedPlan(item, rates, bal) {
@@ -157,8 +157,9 @@ export function blessedPlan(item, rates, bal) {
   const byLevel = new Map();
   w.forEach((wt, i) => { const lv = Math.min(info.max, info.current + i + 1); byLevel.set(lv, (byLevel.get(lv) ?? 0) + wt / total); });
   const outcomes = [...byLevel].map(([level, q]) => {
-    const p = level <= rule.safe ? 1 : Math.min(1, rule.riskyChances[level - rule.safe - 1] * rates.enchant);
-    return { level, arrive: q, success: q * p, destroy: q * (1 - p), chance: p, safe: level <= rule.safe };
+    const sure = info.current < rule.safe;
+    const p = sure ? 1 : Math.min(1, rule.riskyChances[level - rule.safe - 1] * rates.enchant);
+    return { level, arrive: q, success: q * p, destroy: q * (1 - p), chance: p, safe: sure };
   });
   return { from: info.current, scrollId: blessedScrollOf(itemDef(item.id, bal), bal), outcomes,
     destroy: outcomes.reduce((s, o) => s + o.destroy, 0), anyRisk: outcomes.some(o => o.destroy > 0) };

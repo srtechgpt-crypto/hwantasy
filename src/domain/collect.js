@@ -67,6 +67,9 @@ export function codexReserved(save, bal) {
 // 지금 등록할 수 있는 세트가 있는지(정보 버튼 '!')
 export const codexReady = (save, bal) => !!save.codex && (bal.codex ?? []).some(set => codexPlan(save, set.id, bal).length > 0);
 
+// 43차: 등록할 수 있는 칸 목록('세트:아이템'). 도감 탭에서 이미 본 칸은 느낌표를 다시 띄우지 않으려고 화면이 기억해 비교한다
+export const codexReadyKeys = (save, bal) => (save.codex ? (bal.codex ?? []).flatMap(set => codexPlan(save, set.id, bal).map(p => `${set.id}:${p.id}`)) : []);
+
 // ---------- 칭호 ----------
 export function titleEarned(t, save, bal) {
   if (t.kind === 'kills') return (save.kills?.[t.mon] ?? 0) >= t.need;

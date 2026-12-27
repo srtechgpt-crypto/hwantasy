@@ -605,3 +605,19 @@ b.grade.g-common { color: #c8cad4; } b.grade.g-uncommon { color: #7fdc8a; } b.gr
 .mchip img { width: 20px; height: 20px; image-rendering: pixelated; }
 .mchip:disabled { opacity: .4; }
 .mjump { margin-top: 4px; color: var(--gold); border-color: #6a5a32; }
+/* 43차 세트 안내 */
+.setbtn { margin-bottom: 6px; }
+.side:has(> .setguide) { position: static; }
+.sgcard { margin-bottom: 8px; padding: 8px 10px; border: 1px solid #4a3f2a; border-radius: 8px; background: #1e1810; }
+.sgcard.has { border-color: #e0a63e; }
+.sgcard h4 { margin: 0 0 4px; color: #ffd36a; }
+.sgcard h4 em { float: right; font-style: normal; font-size: 12px; color: var(--muted); }
+.sgstages { list-style: none; margin: 0 0 6px; padding: 0; font-size: 13px; color: var(--muted); }
+.sgstages li.on { color: #9fe08a; }
+.sgstages i { font-style: normal; font-size: 11px; }
+.sgpieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px; }
+.sgp { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 6px; background: rgba(0,0,0,.25); font-size: 12px; }
+.sgp small { display: block; color: var(--muted); }
+.sgp.none { opacity: .55; }
+.sgp.worn small { color: #9fe08a; }
+.sgp.bag small { color: #ffd36a; }
