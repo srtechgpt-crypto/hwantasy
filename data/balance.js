@@ -743,7 +743,8 @@ export default {
     pool: { ms: 3500, tickMs: 500, pct: 9, scale: 0.8 },
   },
   // 40차 탑: 위층이 열리는 조건(아래층 수호자)·수호자 되살아나는 시간. 탑의 주인은 고룡 기술 틀을 제 숫자로 [가정 — 봇으로 맞춤]
-  tower: { needs: Object.fromEntries([1, 2, 3, 4, 5].map(n => [`tower${n + 1}`, `tw${n}g`])), guardMs: 300000 },
+  tower: { needs: Object.fromEntries([1, 2, 3, 4, 5].map(n => [`tower${n + 1}`, `tw${n}g`])), guardMs: 300000,
+    guardSlam: { every: 4, warnMs: 1100, radiusTiles: 2, mult: 1.5, pct: 20 } }, // 42차 수호자 큰 공격(pct = 최대 체력 %) [가정 — 도구/수호자봇42.py로 맞춤]
   lord: {
     order: ['breath', 'burst', 'stomp', 'burst'], every: [3, 2], idleMs: [3800, 2800], rageHp: 0.5, rageWarn: 0.85, speed: 1.35,
     skills: {

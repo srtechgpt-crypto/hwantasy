@@ -681,7 +681,7 @@ export class WorldScene extends Phaser.Scene {
       if (Math.hypot(x - this.knight.x, y - this.knight.y) < (initial ? 5 : 6) * TILE) continue;
       m.sprite.setPosition(x, y).setVisible(true).setAlpha(1);
       m.hp = m.def.hp; m.alive = true; m.aggro = false; m.cd = 0; m.asleep = false; m.poison = null; m.sprite.addToDisplayList(); m.bar.addToDisplayList();
-      m.atkAt = -1e9;
+      m.atkAt = m.slamAt = -1e9; m.attacks = 0;
       if (m.art) { m.hurtAt = -1e9; m.sprite.setFrame(0); } else m.sprite.play(`${m.id}_walk_down`);
       return;
     }
@@ -1569,6 +1569,7 @@ export class WorldScene extends Phaser.Scene {
   killMonster(m) {
     if (!m.alive) return; // 같은 처치로 보상이 두 번 나오지 않게
     m.alive = false; m.poison = null; // 28차: 독 지움
+    this.calmGuard(m);
     m.respawnAt = this.gt + (m.def.guard ? bal.tower.guardMs : RESPAWN_MS); // 40차: 수호자는 5분
     m.label?.setVisible(false);
     m.sprite.setVisible(false); m.bar.clear();
@@ -2156,7 +2157,7 @@ export class WorldScene extends Phaser.Scene {
       if (!m.alive) { if (!m.def.isBoss && now >= m.respawnAt) this.respawn(m); continue; }
       const dx = this.knight.x - m.sprite.x, dy = this.knight.y - m.sprite.y, d = Math.hypot(dx, dy);
       if (!m.def.isBoss && (d > this.activeRange || floorOf(m.sprite.y) !== this.floor)) { // 먼 몬스터는 움직임·그리기·애니메이션 모두 쉰다
-        if (!m.asleep) { m.asleep = true; m.aggro = false; m.sprite.anims.pause(); m.sprite.setVisible(false); m.label?.setVisible(false); m.bar.clear(); m.sprite.removeFromDisplayList(); m.bar.removeFromDisplayList(); } // 32차: 쉬는 동안 그리는 목록에서도 뺌
+        if (!m.asleep) { m.asleep = true; this.calmGuard(m); m.aggro = false; m.sprite.anims.pause(); m.sprite.setVisible(false); m.label?.setVisible(false); m.bar.clear(); m.sprite.removeFromDisplayList(); m.bar.removeFromDisplayList(); } // 32차: 쉬는 동안 그리는 목록에서도 뺌
         continue;
       }
       if (m.asleep) { m.asleep = false; m.sprite.addToDisplayList(); m.bar.addToDisplayList(); m.sprite.setVisible(true); m.sprite.anims.resume(); }
@@ -2167,6 +2168,7 @@ export class WorldScene extends Phaser.Scene {
       if (m.stunText) {
         if (now >= (m.stunUntil ?? 0)) { m.stunText.destroy(); m.stunText = null; }
         else {
+          if (m.def.guard && this.slam?.b === m) this.cancelSlam(m); // 42차: 기절시키면 준비하던 큰 공격이 끊김
           m.stunText.setPosition(m.sprite.x, m.sprite.y - (m.art ? m.top + 6 : 20));
           m.sprite.anims.stop(); m.sprite.setTint(0x9a9aa8);
           this.drawBar(m);
@@ -2189,13 +2191,15 @@ export class WorldScene extends Phaser.Scene {
         }
       } else {
         if (!m.aggro && AGGRESSIVE.has(m.id) && d < AGGRO && !inTown && !playerInRoom) m.aggro = true;
-        if (m.aggro && (inTown || playerInRoom || d > AGGRO * 2.5)) m.aggro = false;
+        if (m.aggro && (inTown || playerInRoom || d > AGGRO * 2.5)) { this.calmGuard(m); m.aggro = false; }
       }
       const range = MON_RANGE + (m.reach || 0);
       if (m.aggro) {
         const W = m.def.isBoss ? skillSet(m.id) : null; // 38차 용암 고룡·40차 망각의 군주는 제 기술을 씀
+        const GS = m.def.guard ? bal.tower.guardSlam : null; // 42차 수호자 큰 공격
         const sp = (m.def.isBoss ? MON_SPEED * (W?.speed ?? 1) : MON_SPEED * 1.4) * slow;
         if (W && this.wyrmTurn(m, W, now, d <= range)) m.dir = dirOf(dx, dy); // 기술을 준비하는 동안은 제자리
+        else if (GS && this.slam?.b === m) { /* 42차: 큰 공격을 준비하는 동안은 제자리 */ }
         else if (d > range) { moving = this.moveBy(m.sprite, (dx / d) * sp * dt, (dy / d) * sp * dt, test); m.dir = dirOf(dx, dy); }
         else if (m.cd <= 0 && !(m.def.isBoss && this.slam?.b === m)) {
           m.cd = bal.combat.monsterAttackMs / 1000;
@@ -2203,6 +2207,7 @@ export class WorldScene extends Phaser.Scene {
           m.atkAt = now; // 29차 공격 동작(보기만) — 30차: 기사가 무적이어도 동작은 보임
           if (W) m.hits++;
           if (!W && m.def.isBoss && ++m.attacks % bal.boss.slamEvery === 0) { this.startSlam(m); m.cd += bal.boss.slamWarnMs / 1000; }
+          else if (GS && ++m.attacks % GS.every === 0 && !this.slam) { this.startSlam(m, GS); m.cd += GS.warnMs / 1000; }
           else if (now >= this.invulnUntil) {
             // 9차: 막기(켜져 있으면 막기 확률) · 아머+불굴 감소 · 반격(살아 있을 때만)
             const blockPct = now < this.blockUntil ? this.sk('block').blockPct : 0;
@@ -2234,7 +2239,7 @@ export class WorldScene extends Phaser.Scene {
       if (m.art) { // 29차: 오른쪽을 보는 그림 한 벌 → 좌우로 뒤집음
         const look = m.aggro ? dx : m.vx;
         if (Math.abs(look) > (m.aggro ? 2 : 0.05)) m.sprite.setFlipX(look < 0);
-        m.sprite.setFrame(m.def.isBoss ? bossPose({ now, atkAt: m.atkAt, slamAt: m.slamAt, warn: m.warn ?? bal.boss.slamWarnMs, moving, breath: m.breath }) : monPose({ now, atkAt: m.atkAt, hurtAt: m.hurtAt, moving, seed: m.seed }));
+        m.sprite.setFrame(m.def.isBoss ? bossPose({ now, atkAt: m.atkAt, slamAt: m.slamAt, warn: m.warn ?? bal.boss.slamWarnMs, moving, breath: m.breath }) : monPose({ now, atkAt: m.atkAt, hurtAt: m.hurtAt, moving, seed: m.seed, slamAt: m.slamAt, warn: bal.tower.guardSlam.warnMs }));
       } else if (moving) m.sprite.play(`${m.id}_walk_${m.dir}`, true);
       else { m.sprite.anims.stop(); m.sprite.setFrame(DIRS.indexOf(m.dir)); }
       m.sprite.setDepth(10 + m.sprite.y / 1000);
@@ -2267,10 +2272,12 @@ export class WorldScene extends Phaser.Scene {
   }
 
   // ---------- 보스 땅 울림: 1초 경고 → 원 안이면 보통 피해 × 1.5(명중 판정 없음, 버림) ----------
-  startSlam(b) {
-    const x = this.knight.x, y = this.knight.y, r = bal.boss.slamRadiusTiles * TILE;
+  // big = 42차 탑 수호자의 큰 공격(숫자는 bal.tower.guardSlam), 없으면 보스 땅 울림
+  startSlam(b, big = null) {
+    const x = this.knight.x, y = this.knight.y, r = (big ? big.radiusTiles : bal.boss.slamRadiusTiles) * TILE, warn = big ? big.warnMs : bal.boss.slamWarnMs;
+    if (this.slam) this.endSlam(); // 표시는 하나만(겹치면 앞의 것을 지움)
     const g = this.add.graphics().setDepth(8);
-    this.slam = { b, x, y, r, at: this.gt + bal.boss.slamWarnMs, g };
+    this.slam = { b, x, y, r, warn, big, at: this.gt + warn, g };
     b.slamAt = this.gt; // 30차 주먹을 드는 동작
     this.floatText(b.sprite.x, b.sprite.y - (b.art ? b.top + 24 : 40), '쿠웅…!', '#ff9a7a', 900);
   }
@@ -2342,7 +2349,7 @@ export class WorldScene extends Phaser.Scene {
     const s = this.slam;
     if (!s) return;
     if (s.shape) { this.updateWyrmSkill(s, now); return; } // 38차
-    const left = Math.max(0, s.at - now), k = 1 - left / bal.boss.slamWarnMs;
+    const left = Math.max(0, s.at - now), k = 1 - left / s.warn;
     s.g.clear();
     s.g.fillStyle(0xd8402f, 0.18 + 0.25 * k).fillCircle(s.x, s.y, s.r);
     s.g.lineStyle(1, 0xff7a5a, 0.9).strokeCircle(s.x, s.y, s.r * k);
@@ -2354,7 +2361,8 @@ export class WorldScene extends Phaser.Scene {
     this.smoke(s.x, s.y - 4, 1.2);
     if (s.b.art) for (let i = 0; i < 7; i++) this.smoke(s.x + Math.cos(i * 0.9) * s.r * 0.72, s.y + Math.sin(i * 0.9) * s.r * 0.72, 0.8); // 30차 내려친 자리 전체로 먼지
     if (Math.hypot(this.knight.x - s.x, this.knight.y - s.y) > s.r) { this.floatText(this.knight.x, this.knight.y - 18, '피했다!', '#9fe08a'); return; }
-    this.slamHit(s, bal.boss.slamMult, now);
+    if (s.big) this.slamHit(s, s.big.mult, now, wyrm.heatDamage(this.stats().maxHp, s.big.pct, this.incomingReduce(now)));
+    else this.slamHit(s, bal.boss.slamMult, now);
   }
 
   updateWyrmSkill(s, now) {
@@ -2384,6 +2392,12 @@ export class WorldScene extends Phaser.Scene {
     if (!owner || this.pools?.some((p) => p.by === owner.id)) { this.pools = (this.pools ?? []).filter((p) => owner && p.by !== owner.id); this.poolAt = 0; this.poolG?.clear(); } // 38차, 40차: 그 보스의 웅덩이만
     if (!this.slam || (owner && this.slam.b !== owner)) return;
     this.endSlam();
+  }
+
+  // 42차: 싸움이 끊긴 수호자 — 준비하던 큰 공격을 지우고 횟수도 처음부터
+  calmGuard(m) {
+    if (!m.def.guard) return;
+    this.cancelSlam(m); m.attacks = 0;
   }
 
   // 예고만 끝냄(웅덩이는 남음)

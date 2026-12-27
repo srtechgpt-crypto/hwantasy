@@ -188,8 +188,9 @@ export const BOSS_ART = { boss: { top: 57, size: 96, origin: 87 / 96, die: [22, 
 export const MON_ORIGIN = 42 / 48;
 const ATK_MS = 420, HURT_MS = 200;
 // 지금 자세의 칸 번호. now·atkAt·hurtAt = 게임 시계(ms)
-export function monPose({ now, atkAt = -1e9, hurtAt = -1e9, moving = false, seed = 0 }) {
-  const a = now - atkAt, h = now - hurtAt;
+export function monPose({ now, atkAt = -1e9, hurtAt = -1e9, moving = false, seed = 0, slamAt = -1e9, warn = 1100 }) {
+  const a = now - atkAt, h = now - hurtAt, s = now - slamAt;
+  if (s >= 0 && s < warn + 300) return s < warn ? 8 + Math.min(1, Math.floor((s * 4) / warn)) : 11 + Math.min(2, Math.floor((s - warn) / 100)); // 42차 수호자 큰 공격: 몸을 뺐다가 내려침
   if (a >= 0 && a < ATK_MS && !(h >= 0 && h < a)) return 8 + Math.min(5, Math.floor((a * 6) / ATK_MS));
   if (h >= 0 && h < HURT_MS) return 15;
   if (moving) return 2 + (Math.floor((now + seed) / 100) % 6);
