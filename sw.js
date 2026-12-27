@@ -1,6 +1,6 @@
 "use strict";
 
-const VERSION = "1ff02af7274b";
+const VERSION = "bc08b4176705";
 const FILES = {
   ".nojekyll": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "assets/class_darkelf.png": "edabc5cb43c01135c1f7f99946b369841fdb1711a371796ad6c8e591e360f2ea",
@@ -944,7 +944,7 @@ const FILES = {
   "icons/icon-192.png": "c1e8a42f4760de72d5ba21a1d683111e137ab863893827b5c4e9ed2ceb86aaf2",
   "icons/icon-512.png": "f236786d645fb51e02640e919d146a79b8d47925599c924ccb86ef4ae34470c7",
   "icons/icon-maskable-512.png": "d209bbef68bf9c836b7675a99c297b45d7ec2d55a4b75736f042870ddd8e567d",
-  "index.html": "1bc99cf6ed79bd27f8550d4a81b9ac36e0e780d7cbb9466c234ee6bf955bff3f",
+  "index.html": "c452b6d7ac48f97af029ecea6eba7e8bf5430942dd291541a1fbbce12f0bc08c",
   "manifest.webmanifest": "e52e09ae050d75862cd4048e27a0480f2a2e128b32557c4debb4160aa3809f8e",
   "src/cbal.js": "5fafff794507f139f04c1daf2d8f29ccc39f956fdb3cb923574ce425831c3cc3",
   "src/domain/autohunt.js": "07f7a335b55cbf92597946f7ae5731ff14a5d065d9b64b20e670634c3f8ca33f",
@@ -989,31 +989,102 @@ const CACHE_NAME = "hwantasy-" + VERSION;
 const fileURL = name => new URL(name, self.registration.scope).href;
 let firstInstall = false;
 
-// 빌드 파일 전부를 받아 SHA-256을 확인하고 이 빌드의 캐시에 넣는다(하나라도 다르면 캐시 삭제)
-async function precache() {
-  try {
-    const cache = await caches.open(CACHE_NAME);
-    // Sequential writes ensure no unfinished fetch can recreate a failed cache.
-    for (const [name, expected] of Object.entries(FILES)) {
-      const url = fileURL(name);
-      const response = await fetch(url, {cache: "reload"});
-      if (!response.ok || response.type === "opaque" || response.url !== url) {
-        throw new Error("파일 응답 실패: " + name);
-      }
-      const digest = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
-      const actual = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+// 41차: 바뀌지 않은 파일은 폰에 있는 것을 다시 쓰고, 나머지는 6개씩 함께 받는다
+const PARALLEL = 6;
+const RETRY_WAITS = [1000, 3000, 8000];
+const FETCH_LIMIT = 60000;
+const MIN_UPDATE = 8000;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const usable = (response, url) => !!response && response.ok && response.type !== "opaque" && response.url === url;
+
+async function sha256(response) {
+  const digest = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// 이미 받아 둔 같은 파일(SHA-256까지 같은 것만). caches.match는 지워진 캐시를 빈 캐시로 되살리지 않는다
+async function findSaved(names, url, expected) {
+  for (const cacheName of names) {
+    try {
+      const response = await caches.match(url, {cacheName});
+      if (usable(response, url) && await sha256(response) === expected) return {response, cacheName};
+    } catch (_) {} // 읽지 못하면 새로 받는다
+  }
+  return null;
+}
+
+// Retry-After(초 또는 날짜)를 0~30초로
+function retryAfter(response) {
+  const value = response.headers.get("Retry-After");
+  if (!value) return 0;
+  const ms = /^\s*\d+\s*$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return ms > 0 ? Math.min(ms, 30000) : 0;
+}
+
+// job = {failed, error, resumeAt}: 일꾼들이 함께 보는 상태. 429면 모두 resumeAt까지 쉰다
+async function download(url, name, expected, job) {
+  for (let attempt = 0; ; attempt++) {
+    while (!job.failed && Date.now() < job.resumeAt) await sleep(Math.min(250, job.resumeAt - Date.now()));
+    if (job.failed) throw job.error;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), FETCH_LIMIT);
+    let response = null;
+    let actual = "";
+    let problem = null;
+    try {
+      response = await fetch(url, {cache: "reload", signal: abort.signal});
+      if (response.ok) actual = await sha256(response);
+    } catch (error) { problem = error; }
+    finally { clearTimeout(timer); }
+    if (!problem && response.ok) {
+      if (!usable(response, url)) throw new Error("파일 응답 실패: " + name);
       if (actual !== expected) throw new Error("SHA-256 불일치: " + name);
-      await cache.put(url, response);
+      return response;
     }
-  } catch (error) {
-    await caches.delete(CACHE_NAME);
-    throw error;
+    // 잠깐의 문제(끊김·429·서버 오류)만 다시 시도한다
+    const temporary = problem || response.status === 429 || response.status >= 500;
+    if (!temporary || attempt >= RETRY_WAITS.length) throw problem || new Error("파일 응답 실패: " + name);
+    const wait = Math.max(RETRY_WAITS[attempt], problem ? 0 : retryAfter(response));
+    if (!problem && response.status === 429) job.resumeAt = Math.max(job.resumeAt, Date.now() + wait);
+    else await sleep(wait);
+  }
+}
+
+// 빌드 파일 전부를 SHA-256으로 확인하며 이 빌드의 캐시에 넣는다(하나라도 안 되면 실패)
+async function precache() {
+  // 앞 빌드로 되돌려 게시한 경우 이 캐시를 지금 쓰고 있을 수 있다 → 원래 있던 캐시는 실패해도 지우지 않는다
+  const existed = await caches.has(CACHE_NAME);
+  const cache = await caches.open(CACHE_NAME);
+  const saved = [CACHE_NAME, ...(await caches.keys()).filter(name => name.startsWith("hwantasy-") && name !== CACHE_NAME)];
+  const queue = Object.entries(FILES);
+  const job = {failed: false, error: null, resumeAt: 0};
+  const worker = async () => {
+    while (!job.failed && queue.length) {
+      const [name, expected] = queue.shift();
+      const url = fileURL(name);
+      try {
+        const found = await findSaved(saved, url, expected);
+        if (found && found.cacheName === CACHE_NAME) continue;
+        const response = found ? found.response : await download(url, name, expected, job);
+        if (!job.failed) await cache.put(url, response);
+      } catch (error) {
+        if (!job.failed) { job.failed = true; job.error = error; }
+      }
+    }
+  };
+  // 일꾼은 던지지 않으므로 여기 오면 받기·넣기가 모두 끝나 있다 → 지운 캐시가 되살아나지 않는다
+  await Promise.all(Array.from({length: PARALLEL}, worker));
+  if (job.failed) {
+    if (!existed) await caches.delete(CACHE_NAME);
+    throw job.error;
   }
 }
 
 self.addEventListener("install", event => {
   firstInstall = !self.registration.active;
-  event.waitUntil(precache());
+  // 화면이 그림을 읽는 동안 교체를 부탁하면 크롬이 교체를 끝없이 미루는 일이 있다. 40차까지의 화면 코드는
+  // 받기가 끝나는 즉시 부탁하므로, 새 버전 받기는 적어도 8초가 걸리게 한다(6초면 32번 중 0번, 바로면 20번 중 5번 멈춤)
+  event.waitUntil(firstInstall ? precache() : Promise.all([precache(), sleep(MIN_UPDATE)]));
 });
 
 self.addEventListener("activate", event => {
@@ -1050,10 +1121,9 @@ self.addEventListener("fetch", event => {
 async function cacheReady() {
   if (!await caches.has(CACHE_NAME)) return false;
   const cache = await caches.open(CACHE_NAME);
-  for (const name of Object.keys(FILES)) {
-    if (!await cache.match(fileURL(name))) return false;
-  }
-  return true;
+  // 1.5초마다 묻는 일이라 파일마다 찾지 않고 목록을 한 번만 읽는다
+  const saved = new Set((await cache.keys()).map(request => request.url));
+  return Object.keys(FILES).every(name => saved.has(fileURL(name)));
 }
 
 self.addEventListener("message", event => {

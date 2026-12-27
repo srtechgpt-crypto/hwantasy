@@ -189,6 +189,15 @@
     let applying = false;
     let checking = false;
     let reloading = false;
+    // 41차: 크롬은 옛 워커가 한가해져야 새 워커로 바꾼다 → 교체를 부탁한 뒤에는 옛 워커에게 묻지 않는다
+    // (1.5초마다 묻는 동안 교체가 끝없이 미뤄지는 일이 있었음). 끝내 안 바뀌면 이 시각 뒤에 다시 부탁한다
+    const QUIET = 40000;
+    let quietUntil = 0;
+    async function quietDown() {
+      quietUntil = performance.now() + QUIET;
+      // 이미 물어본 것이 있으면 대답까지 기다린다
+      for (let i = 0; i < 60 && checking; i++) await new Promise(resolve => setTimeout(resolve, 100));
+    }
     // 2026-10-17 대표님: 게임 중에 새 버전을 받으면 [지금 업데이트]로 바로 바꾸기.
     // 게임(main.js)은 이 상태를 읽고 'hw-update' 알림을 받는다. state: none | ready | applying
     // 수동 교체 대상 {worker, version}: 이 워커가 실제로 controller가 된 것을 확인한 뒤에만 새로고침한다(⑦)
@@ -203,6 +212,8 @@
       try { window.dispatchEvent(new CustomEvent("hw-update", {detail: {state, version}})); } catch (_) {}
     }
     // 게임을 시작하기 전(불러오는 중·시작 화면)만 새로고침해도 안전하다
+    // 41차: 그림을 읽는 중(시작 화면이 뜨기 전)에는 옛 워커가 바빠 교체가 멈출 수 있어 기다린다
+    const loaded = () => { const el = document.getElementById("title"); return !!el && !el.hidden; };
     const safe = () => !!(window.__hw && !window.__hw.started);
 
     function show(text) {
@@ -244,7 +255,7 @@
     }
 
     async function status() {
-      if (checking) return;
+      if (checking || performance.now() < quietUntil) return;
       checking = true;
       try {
         const worker = navigator.serviceWorker.controller || (registration && registration.active);
@@ -276,7 +287,8 @@
     }
 
     async function applyWaiting() {
-      if (applying || reloading || !registration || !registration.waiting || !safe()) return;
+      if (applying || reloading || !registration || !registration.waiting || !safe() || !loaded()) return;
+      if (performance.now() < quietUntil) return; // 이미 부탁하고 기다리는 중
       applying = true;
       try {
         const worker = registration.waiting;
@@ -284,8 +296,9 @@
         if (data.ready && worker === registration.waiting && safe()) {
           // 교체하는 동안 게임을 시작하지 못하게 시작 버튼을 잠근다(적용되면 곧 새로고침)
           lockStart(true);
+          await quietDown();
           const result = await message(worker, "apply");
-          if (!result || !result.applied) lockStart(false);
+          if (!result || !result.applied) { quietUntil = 0; lockStart(false); }
           else setTimeout(() => { if (!reloading && !autoTarget) lockStart(false); }, 10000);
         }
       } catch (_) { lockStart(false); }
@@ -327,8 +340,10 @@
       applying = true;
       setState("applying", version);
       try {
+        await quietDown();
         const result = await message(worker, "apply:" + version);
         if (!result || !result.applied) {
+          quietUntil = 0;
           setState("ready", version);
           return {ok: false, reason: (result && result.reason) || "apply-failed"};
         }
@@ -391,6 +406,7 @@
     async function controllerChanged() {
       const existed = hadController;
       hadController = !!navigator.serviceWorker.controller;
+      quietUntil = 0;
       try {
         const worker = navigator.serviceWorker.controller;
         if (finishManual()) return;
